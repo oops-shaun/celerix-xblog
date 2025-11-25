@@ -1,0 +1,28 @@
+package com.celerix.blog.web.controller;
+
+import com.celerix.blog.core.domain.ResponseResult;
+import com.celerix.blog.core.domain.dto.BlogUserLoginDto;
+import com.celerix.blog.core.service.BlogLoginService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequiredArgsConstructor
+public class LoginController {
+
+    private final BlogLoginService blogLoginService;
+
+    @PostMapping("/login")
+    public ResponseResult<?> login(@RequestBody BlogUserLoginDto loginDto) {
+        return blogLoginService.login(loginDto);
+    }
+
+    // 2. 新增退出登录接口
+    @PostMapping("/logout")
+    public ResponseResult<?> logout() {
+        return blogLoginService.logout();
+    }
+
+}

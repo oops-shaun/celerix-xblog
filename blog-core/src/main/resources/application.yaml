@@ -1,4 +1,0 @@
-# jwt 配置
-jwt:
-  secret: ${JWT_SECRET}
-  expiration-ms: 3600000 # 1 小时过期时间

@@ -4,23 +4,38 @@ spring:
   datasource:
     username: devuser
     password: ${DB_PASSWORD}
-    url: jdbc:mysql://127.0.0.1:3306/xblog?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&autoReconnect=true
+    url: jdbc:mysql://127.0.0.1:3306/xblog_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&autoReconnect=true
     driver-class-name: com.mysql.cj.jdbc.Driver
-#  redis:
-#    host: 127.0.0.1
-#    port: 6379
-#    password: ${REDIS_PASSWORD}
-#    # 针对Redis强制关闭的情况进行优化
-#    lettuce:
-#      pool:
-#        max-active: 16
-#        max-idle: 8
-#        min-idle: 2
-#        time-between-eviction-runs: 10s   # 每10秒检查空闲连接，防止超时断开
-#      shutdown-timeout: 100ms
-#    timeout: 3000ms   # 连接超时时间3秒
+  data: # 注意 SpringBoot 3.x 这里的层级
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: ${REDIS_PASSWORD}
+      database: 0
+      timeout: 3000ms
+      lettuce:
+        pool:
+          max-active: 20
+          max-wait: -1ms
+          max-idle: 5
+          min-idle: 0
   # 文件上传
   servlet:
     multipart:
       max-file-size: 2MB
       max-request-size: 5MB
+mybatis-plus:
+  configuration:
+    # 日志
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      logic-delete-field: delFlag
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+      # 主键自增
+      id-type: auto
+# jwt 配置
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-ms: 3600000 # 1 小时过期时间

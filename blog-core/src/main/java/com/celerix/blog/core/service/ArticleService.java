@@ -1,0 +1,21 @@
+package com.celerix.blog.core.service;
+
+import com.baomidou.mybatisplus.extension.service.IService;
+import com.celerix.blog.core.domain.entity.Article;
+import com.celerix.blog.core.domain.vo.PageVo;
+import org.springframework.http.ResponseEntity;
+
+import java.util.List;
+
+
+/**
+ * 文章表(Article)表服务接口
+ *
+ * @author celerix
+ * @since 2025-11-21 22:15:29
+ */
+public interface ArticleService extends IService<Article> {
+
+    PageVo articleList(Integer pageNum, Integer pageSize);
+}
+

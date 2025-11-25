@@ -1,0 +1,46 @@
+package com.celerix.blog.core.handler.exception;
+
+import com.celerix.blog.core.domain.ResponseResult;
+import com.celerix.blog.core.enums.AppHttpCodeEnum;
+import com.celerix.blog.core.exception.SystemException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+@Slf4j
+public class GlobalExceptionHandler {
+
+    /**
+     * 处理自定义业务异常 (SystemException)
+     */
+    @ExceptionHandler(SystemException.class)
+    public ResponseResult<?> systemExceptionHandler(SystemException e) {
+        // 打印异常信息
+        log.error("出现业务异常！msg:{}", e.getMsg());
+        return ResponseResult.errorResult(e.getCode(), e.getMsg());
+    }
+
+    /**
+     * 处理 Spring Security 登录认证失败异常
+     * 当 authenticationManager.authenticate() 失败时，会抛出 BadCredentialsException 或 InternalAuthenticationServiceException
+     */
+    @ExceptionHandler({BadCredentialsException.class, InternalAuthenticationServiceException.class})
+    public ResponseResult<?> authenticationExceptionHandler(Exception e) {
+        log.error("登录认证失败：{}", e.getMessage());
+        // 返回统一的 "用户名或密码错误" 状态码 (505)
+        return ResponseResult.errorResult(AppHttpCodeEnum.LOGIN_ERROR);
+    }
+
+    /**
+     * 处理其他未知异常
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseResult<?> exceptionHandler(Exception e) {
+        log.error("出现未知异常！", e);
+        // 返回统一的 "系统错误" 状态码 (500)
+        return ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR.getCode(), e.getMessage());
+    }
+}
