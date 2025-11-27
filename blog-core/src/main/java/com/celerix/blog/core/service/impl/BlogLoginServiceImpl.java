@@ -1,5 +1,6 @@
 package com.celerix.blog.core.service.impl;
 
+import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.domain.ResponseResult;
 import com.celerix.blog.core.domain.dto.BlogUserLoginDto;
 import com.celerix.blog.core.domain.entity.LoginUser;
@@ -40,7 +41,7 @@ public class BlogLoginServiceImpl implements BlogLoginService {
         // 所以这里不需要写 try-catch，也不需要判断 null
         Authentication authenticate = authenticationManager.authenticate(authenticationToken);
 
-        // 2. 判断认证是否通过 (这步其实是防御性编程，实际上上面如果抛异常根本走不到这)
+        // 2.程 判断认证是否通过 (这步其实是防御性编，实际上上面如果抛异常根本走不到这)
         if (Objects.isNull(authenticate)) {
             // 如果你想手动抛出业务异常，就这样写：
             throw new SystemException(AppHttpCodeEnum.LOGIN_ERROR);
@@ -54,7 +55,7 @@ public class BlogLoginServiceImpl implements BlogLoginService {
         String jwt = jwtUtils.createJwt(userId);
 
         // 5. 存入 Redis
-        redisCache.setCacheObject("blog_login:" + userId, loginUser, 24, TimeUnit.HOURS);
+        redisCache.setCacheObject(SystemConstants.REDIS_BLOG_LOGIN_KEY + userId, loginUser, 24, TimeUnit.HOURS);
 
         // 6. 封装响应
         UserInfoVo userInfoVo = BeanCopyUtils.copyBean(loginUser.getUser(), UserInfoVo.class);
@@ -73,7 +74,7 @@ public class BlogLoginServiceImpl implements BlogLoginService {
         Long userId = loginUser.getUser().getId();
 
         // 3. 删除 Redis 中的用户信息
-        redisCache.deleteObject("blog_login:" + userId);
+        redisCache.deleteObject(SystemConstants.REDIS_BLOG_LOGIN_KEY + userId);
 
         return ResponseResult.okResult();
     }

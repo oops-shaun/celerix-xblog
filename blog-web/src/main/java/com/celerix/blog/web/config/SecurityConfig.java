@@ -1,9 +1,9 @@
-package com.celerix.blog.core.config;
+package com.celerix.blog.web.config;
 
-import com.celerix.blog.core.filter.JwtAuthTokenFilter;
+
 import com.celerix.blog.core.handler.security.AccessDeniedHandlerImpl;
 import com.celerix.blog.core.handler.security.AuthenticationEntryPointImpl;
-import com.celerix.blog.core.utils.JwtUtils;
+import com.celerix.blog.web.filter.BlogJwtAuthTokenFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,7 +24,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private final JwtAuthTokenFilter jwtAuthTokenFilter;
+    private final BlogJwtAuthTokenFilter jwtAuthTokenFilter;
     // 注入自定义的异常处理器
     private final AuthenticationEntryPointImpl authenticationEntryPoint;
     private final AccessDeniedHandlerImpl accessDeniedHandler;

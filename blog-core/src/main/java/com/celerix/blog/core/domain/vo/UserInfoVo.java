@@ -5,6 +5,7 @@ import lombok.experimental.Accessors;
 
 @Data
 @Accessors(chain = true)
+// 向前端返回的用户信息实体
 public class UserInfoVo {
     /**
      * 主键
