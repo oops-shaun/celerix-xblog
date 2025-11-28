@@ -1,11 +1,15 @@
 package com.celerix.blog.core.config;
 
+import io.lettuce.core.ClientOptions;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
+
+import java.time.Duration;
 
 /**
  * Redis配置类
@@ -33,5 +37,18 @@ public class RedisConfig {
 
         template.afterPropertiesSet();
         return template;
+    }
+
+    @Bean
+    public LettuceClientConfiguration lettuceClientConfiguration() {
+        return LettuceClientConfiguration.builder()
+                // 命令超时
+                .commandTimeout(Duration.ofSeconds(5))
+                // TCP Keepalive 避免空闲连接被断开
+                .clientOptions(ClientOptions.builder()
+                        .autoReconnect(true)
+                        .pingBeforeActivateConnection(true) // 激活前先PING
+                        .build())
+                .build();
     }
 }

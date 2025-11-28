@@ -8,17 +8,18 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
   data: # 注意 SpringBoot 3.x 这里的层级
     redis:
-      host: 127.0.0.1
+      host: 127.0.0.1  # 项目部署到服务器后改为内网IP
       port: 6379
       password: ${REDIS_PASSWORD}
-      database: 0
-      timeout: 3000ms
+      database: 2    # 生产置0，测试置2，本地开发置1，UAT/预发布置3
+      timeout: 5s
       lettuce:
         pool:
           max-active: 20
-          max-wait: -1ms
           max-idle: 5
-          min-idle: 0
+          min-idle: 1
+          max-wait: 3s
+        shutdown-timeout: 100ms
   # 文件上传
   servlet:
     multipart:
