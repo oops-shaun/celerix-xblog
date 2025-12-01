@@ -83,7 +83,7 @@ public class BlogLoginServiceImpl implements BlogLoginService {
             // 继续抛出异常，让 GlobalExceptionHandler 处理报错信息给前端
             // 登录日志：【发布失败事件】
             String msg = (e instanceof BadCredentialsException) ? SystemConstants.LOG_LOGIN_FAIL : e.getMessage();
-            eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.LOG_LOGIN_FAIL_FLAG, msg, ip, ua));
+            eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.LOG_FAIL, msg, ip, ua));
 
             throw e;
         }
@@ -113,7 +113,7 @@ public class BlogLoginServiceImpl implements BlogLoginService {
         BlogUserLoginVo vo = new BlogUserLoginVo(jwt, userInfoVo);
 
         // 登录日志：【发布成功事件】
-        eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.LOG_LOGIN_SUCCESS_FLAG, SystemConstants.LOG_LOGIN_SUCCESS, ip, ua));
+        eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.LOG_SUCCESS, SystemConstants.LOG_LOGIN_SUCCESS, ip, ua));
         return ResponseResult.okResult(vo);
     }
 

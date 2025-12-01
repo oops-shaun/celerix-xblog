@@ -1,5 +1,6 @@
 package com.celerix.blog.web.controller;
 
+import com.celerix.blog.core.annotation.SystemLog;
 import com.celerix.blog.core.domain.ResponseResult;
 import com.celerix.blog.core.domain.dto.BlogUserLoginDto;
 import com.celerix.blog.core.service.BlogLoginService;
@@ -16,12 +17,14 @@ public class LoginController {
     private final BlogLoginService blogLoginService;
 
     @PostMapping("/login")
+    @SystemLog(businessName = "前台-用户登录")
     public ResponseResult<?> login(@RequestBody @Validated BlogUserLoginDto loginDto) {
         return blogLoginService.login(loginDto);
     }
 
     // 2. 新增退出登录接口
     @PostMapping("/logout")
+    @SystemLog(businessName = "前台-用户注销")
     public ResponseResult<?> logout() {
         return blogLoginService.logout();
     }

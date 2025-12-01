@@ -81,19 +81,19 @@ public class SystemConstants {
      */
     public static final String LOG_LOGOUT_FAIL = "注销异常";
     /**
-     * 登录日志：登录失败标志
+     * 日志：登录失败标志
      */
-    public static final String LOG_LOGIN_FAIL_FLAG = "1";
+    public static final String LOG_FAIL = "1";
     /**
-     * 登录日志：登录成功标志
+     * 日志：登录成功标志
      */
-    public static final String LOG_LOGIN_SUCCESS_FLAG = "0";
+    public static final String LOG_SUCCESS = "0";
     /**
-     * 登录日志：登录失败
+     * 日志：登录失败
      */
     public static final String LOG_LOGIN_FAIL = "登录失败";
     /**
-     * 登录日志：登录成功
+     * 日志：登录成功
      */
     public static final String LOG_LOGIN_SUCCESS = "登录成功";
     /**

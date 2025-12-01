@@ -1,5 +1,6 @@
 package com.celerix.blog.web.controller;
 
+import com.celerix.blog.core.annotation.SystemLog;
 import com.celerix.blog.core.domain.ResponseResult;
 import com.celerix.blog.core.domain.vo.UserInfoVo;
 import com.celerix.blog.core.service.UserService;
@@ -22,6 +23,7 @@ public class UserController {
 
     @GetMapping("/userInfo")
     // 查询用户信息
+    @SystemLog(businessName = "前台-查询用户信息")
     public ResponseResult<?> userInfo() {
         return ResponseResult.okResult(userService.userInfo());
     }
