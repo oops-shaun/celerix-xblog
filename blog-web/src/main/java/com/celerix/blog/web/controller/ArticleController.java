@@ -1,5 +1,6 @@
 package com.celerix.blog.web.controller;
 
+import com.celerix.blog.core.domain.ResponseResult;
 import com.celerix.blog.core.service.ArticleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -17,7 +18,14 @@ public class ArticleController {
 
     // 分页查询文章列表
     @GetMapping("/articleList")
-    public ResponseEntity<?> articleList(@RequestParam("pageNum") Integer pageNum, @RequestParam("pageSize") Integer pageSize) {
-        return ResponseEntity.ok(articleService.articleList(pageNum, pageSize));
+    public ResponseResult<?> articleList(@RequestParam("pageNum") Integer pageNum, @RequestParam("pageSize") Integer pageSize) {
+        return ResponseResult.okResult(articleService.articleList(pageNum, pageSize));
+    }
+    // 查询热门文章列表
+
+    // 查询文章详情
+    @GetMapping("/detail")
+    public ResponseResult<?> getArticleDetail(@RequestParam("id") Long id) {
+        return ResponseResult.okResult(articleService.getArticleDetail(id));
     }
 }

@@ -37,10 +37,16 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(request -> request
-                        // 对于登录接口 允许匿名访问
+                        // 1. 登录接口允许匿名访问
                         .requestMatchers("/login").permitAll()
-                        // 退出接口需要认证才能访问 (Default)
+                        // 【修复点】：企业级做法是将公共只读接口放行
+                        // 允许匿名访问文章列表、文章详情等
+                        .requestMatchers("/article/articleList", "/article/detail/**", "/article/hotArticleList").permitAll()
+                        // 如果有 Swagger 文档，通常也在这里放行
+                        // .requestMatchers("/doc.html", "/webjars/**", "/swagger-resources/**", "/v3/api-docs/**").permitAll()
+                        // 2. 退出接口需要认证
                         .requestMatchers("/logout").authenticated()
+                        // 3. 其余所有请求都需要认证
                         .anyRequest().authenticated()
                 )
                 // --- 新增：配置异常处理器 ---

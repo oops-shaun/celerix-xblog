@@ -4,13 +4,17 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.celerix.blog.core.constants.SystemConstants;
+import com.celerix.blog.core.convert.ArticleConverter;
 import com.celerix.blog.core.domain.entity.Article;
+import com.celerix.blog.core.domain.entity.Category;
+import com.celerix.blog.core.domain.vo.ArticleDetailVo;
 import com.celerix.blog.core.domain.vo.ArticleListVo;
 import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.mapper.ArticleMapper;
+import com.celerix.blog.core.mapper.CategoryMapper;
 import com.celerix.blog.core.service.ArticleService;
-import com.celerix.blog.core.utils.BeanCopyUtils;
-import org.springframework.http.ResponseEntity;
+import com.celerix.blog.core.service.CategoryService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -22,7 +26,11 @@ import java.util.List;
  * @since 2025-11-21 22:15:29
  */
 @Service("articleService")
+@RequiredArgsConstructor
 public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> implements ArticleService {
+
+    private final ArticleConverter articleConverter;
+    private final CategoryMapper categoryMapper;
 
     @Override
     public PageVo articleList(Integer pageNum, Integer pageSize) {
@@ -38,9 +46,25 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         List<Article> articles = articlePage.getRecords();
         long total = articlePage.getTotal();
         // 5. 封装并返回 (PageVo 是您定义的通用分页返回对象)
-        // 注意：这里通常需要将 Entity 转换为 VO
-        List<ArticleListVo> articleListVos = BeanCopyUtils.copyBeanList(articles, ArticleListVo.class);
-        PageVo pageVo = new PageVo(articleListVos, total);
-        return pageVo;
+        // 使用MapStruct来进行BeanCopy
+        List<ArticleListVo> articleListVos = articleConverter.toListVos(articles);
+        //List<ArticleListVo> articleListVos = BeanCopyUtils.copyBeanList(articles, ArticleListVo.class);
+        return new PageVo(articleListVos, total);
+    }
+
+    @Override
+    public ArticleDetailVo getArticleDetail(Long id) {
+        // 1. 查询文章信息
+        Article article = getById(id);
+
+        // 2。 查询文章分类
+        Category category = categoryMapper.selectById(article.getCategoryId());
+
+
+
+
+
+
+        return null;
     }
 }

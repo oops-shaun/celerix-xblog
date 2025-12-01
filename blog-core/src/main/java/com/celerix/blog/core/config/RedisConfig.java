@@ -1,5 +1,12 @@
 package com.celerix.blog.core.config;
 
+import com.fasterxml.jackson.annotation.JsonAutoDetect;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.annotation.PropertyAccessor;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.lettuce.core.ClientOptions;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,21 +26,37 @@ import java.time.Duration;
 public class RedisConfig {
 
     @Bean
-    @SuppressWarnings(value = { "unchecked", "rawtypes" })
     public RedisTemplate<Object, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
         RedisTemplate<Object, Object> template = new RedisTemplate<>();
         template.setConnectionFactory(connectionFactory);
 
-        // 1. 创建 JSON 序列化器 (修正：使用具体类型而非 Object)
-        GenericJackson2JsonRedisSerializer jsonSerializer = new GenericJackson2JsonRedisSerializer();
+        // 1. 定义 ObjectMapper，用于细粒度控制序列化行为
+        ObjectMapper mapper = new ObjectMapper();
 
-        // 2. key 采用 String 的序列化方式
+        // 设置可见性：任何访问修饰符的字段都可被序列化（包括 private）
+        mapper.setVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.ANY);
+
+        // 开启类型信息混入：这会在 JSON 中多一个 "@class" 字段
+        // 必须开启，否则 RedisCache.getCacheObject() 取出来的是 LinkedHashMap，无法转成 LoginUser
+        mapper.activateDefaultTyping(LaissezFaireSubTypeValidator.instance,
+                ObjectMapper.DefaultTyping.NON_FINAL,
+                JsonTypeInfo.As.PROPERTY);
+
+        // 注册 Java 8 时间模块 (处理 LocalDateTime 等)
+        mapper.registerModule(new JavaTimeModule());
+
+        // 健壮性配置：反序列化时忽略 JSON 中存在但 Java 类中不存在的字段
+        mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+
+        // 2. 使用 GenericJackson2JsonRedisSerializer，并传入定制的 mapper
+        GenericJackson2JsonRedisSerializer serializer = new GenericJackson2JsonRedisSerializer(mapper);
+
+        // 3. 设置 Key 和 Value 的序列化规则
         template.setKeySerializer(new StringRedisSerializer());
-        template.setHashKeySerializer(new StringRedisSerializer());
+        template.setValueSerializer(serializer);
 
-        // 3. value 采用 JSON 的序列化方式
-        template.setValueSerializer(jsonSerializer);
-        template.setHashValueSerializer(jsonSerializer);
+        template.setHashKeySerializer(new StringRedisSerializer());
+        template.setHashValueSerializer(serializer);
 
         template.afterPropertiesSet();
         return template;

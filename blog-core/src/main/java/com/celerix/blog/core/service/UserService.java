@@ -2,6 +2,7 @@ package com.celerix.blog.core.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.celerix.blog.core.domain.entity.User;
+import com.celerix.blog.core.domain.vo.UserInfoVo;
 
 
 /**
@@ -12,5 +13,6 @@ import com.celerix.blog.core.domain.entity.User;
  */
 public interface UserService extends IService<User> {
 
+    UserInfoVo userInfo();
 }
 

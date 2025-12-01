@@ -1,82 +1,98 @@
 package com.celerix.blog.core.domain.entity;
 
+import com.celerix.blog.core.constants.SystemConstants;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Data
 @NoArgsConstructor
-// 1. 关键修复：忽略 Redis 中可能存在的未知字段 (如 "enabled", "accountNonExpired" 等)，防止反序列化报错
+// 1. 忽略未知属性：防止因 User 字段变更导致 Redis 反序列化失败
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class LoginUser implements UserDetails {
 
-    private User user; // 组合我们自己的 User 实体
+    // 建议加上版本号，虽然 JSON 序列化对这个依赖不大，但好习惯
+    private static final long serialVersionUID = 1L;
 
-    // 存储权限信息（例如：["system:user:list", "system:role:add"]）
+    /**
+     * 我们只存这两个核心数据到 Redis
+     */
+    private User user;
     private List<String> permissions;
+
+    /**
+     * 运行时缓存的权限集合
+     * 注意：加了 @JsonIgnore，这个字段不会被存入 Redis
+     * 它是 transient 的（逻辑上），每次从 Redis 读出来后，第一次调用 getAuthorities 时会重新计算
+     */
+    @JsonIgnore
+    private List<SimpleGrantedAuthority> authorities;
 
     public LoginUser(User user, List<String> permissions) {
         this.user = user;
         this.permissions = permissions;
     }
 
-    /**
-     * 【核心修改】
-     * 将 permissions 字符串列表转换为 Spring Security 需要的权限对象
-     * 注意：这里不进行 Redis 序列化，因为 Redis 只存 permissions 字符串即可
-     */
-    @JsonIgnore
     @Override
+    @JsonIgnore // 2. 关键：禁止将复杂的 authorities 对象序列化到 Redis
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        if (permissions != null) {
-            // 将 String 类型的权限转为 SimpleGrantedAuthority
-            return permissions.stream()
-                    .map(SimpleGrantedAuthority::new)
-                    .collect(Collectors.toList());
+        // 如果已经计算过，直接返回缓存
+        if (authorities != null) {
+            return authorities;
         }
-        return null;
+
+        // 重新计算并缓存
+        authorities = Optional.ofNullable(permissions)
+                .orElse(Collections.emptyList())
+                .stream()
+                .map(SimpleGrantedAuthority::new)
+                .collect(Collectors.toList());
+        return authorities;
     }
 
     @Override
+    @JsonIgnore
     public String getPassword() {
         return user.getPassword();
     }
 
     @Override
+    @JsonIgnore
     public String getUsername() {
         return user.getUserName();
     }
 
-    // 2. 关键修复：添加 @JsonIgnore，防止这些计算属性被序列化到 Redis 中
-    @JsonIgnore
     @Override
+    @JsonIgnore
     public boolean isAccountNonExpired() {
         return true;
     }
 
-    @JsonIgnore
     @Override
+    @JsonIgnore
     public boolean isAccountNonLocked() {
         return true;
     }
 
-    @JsonIgnore
     @Override
+    @JsonIgnore
     public boolean isCredentialsNonExpired() {
         return true;
     }
 
-    @JsonIgnore
     @Override
+    @JsonIgnore
     public boolean isEnabled() {
-        // 判断 status 字段
-        return "0".equals(user.getStatus());
+        return SystemConstants.STATUS_NORMAL.equals(user.getStatus());
     }
 }

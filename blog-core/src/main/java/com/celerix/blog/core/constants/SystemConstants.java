@@ -38,6 +38,16 @@ public class SystemConstants {
     public static final String USER_TYPE_USER = "1";
 
     /**
+     * 登录失败最大重试次数
+     */
+    public static final int MAX_RETRY_COUNT = 5;
+
+    /**
+     * 登录失败重试间隔时间（分钟）
+     */
+    public static final int MAX_RETRY_TIME = 5;
+
+    /**
      * 菜单类型：目录
      */
     public static final String MENU_TYPE_DIR = "M";
@@ -66,14 +76,37 @@ public class SystemConstants {
      * 评论类型：友链评论
      */
     public static final String LINK_COMMENT = "1";
-
+    /**
+     * 登录日志：登录失败标志
+     */
+    public static final String LOG_LOGOUT_FAIL = "注销异常";
+    /**
+     * 登录日志：登录失败标志
+     */
+    public static final String LOG_LOGIN_FAIL_FLAG = "1";
+    /**
+     * 登录日志：登录成功标志
+     */
+    public static final String LOG_LOGIN_SUCCESS_FLAG = "0";
+    /**
+     * 登录日志：登录失败
+     */
+    public static final String LOG_LOGIN_FAIL = "登录失败";
+    /**
+     * 登录日志：登录成功
+     */
+    public static final String LOG_LOGIN_SUCCESS = "登录成功";
     /**
      * Redis Key：后台登录用户
      */
-    public static final String REDIS_ADMIN_LOGIN_KEY = "admin_login:";
+    public static final String REDIS_ADMIN_LOGIN_KEY = "xblog:auth:login_admin:";
 
     /**
      * Redis Key：前台登录用户
      */
-    public static final String REDIS_BLOG_LOGIN_KEY = "blog_login:";
+    public static final String REDIS_BLOG_LOGIN_KEY = "xblog:auth:login_user:";
+    /**
+     * Redis Key：登录失败计数器
+     */
+    public static final String REDIS_LOGIN_FAIL_KEY = "xblog:auth:login:fail:";
 }
