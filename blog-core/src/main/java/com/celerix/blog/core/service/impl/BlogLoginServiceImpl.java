@@ -50,12 +50,13 @@ public class BlogLoginServiceImpl implements BlogLoginService {
         // 1. 构建 Redis Key
         String failKey = SystemConstants.REDIS_LOGIN_FAIL_KEY + username;
 
-        // 2. 【防暴力破解 - 前置检查】
+        // 2. 防暴力破解 - 前置检查
         Integer failCount = redisCache.getCacheObject(failKey);
         if (failCount != null && failCount >= SystemConstants.MAX_RETRY_COUNT) {
-            // 如果错误次数超过5次，直接抛出异常，禁止尝试
-            // 使用 SYSTEM_ERROR 或者 自定义一个 CODE，这里为了演示直接用通用异常
-            throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "密码错误次数过多，请 5 分钟后再试");
+            String msg = String.format("密码错误次数过多，请 %d 分钟后再试", SystemConstants.MAX_RETRY_TIME);
+            // 发布失败事件
+            eventPublisher.publishEvent(new LoginEvent(username, "1", msg, ip, ua));
+            throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, msg);
         }
 
         Authentication authenticate = null;
@@ -68,23 +69,34 @@ public class BlogLoginServiceImpl implements BlogLoginService {
             authenticate = authenticationManager.authenticate(authenticationToken);
 
         } catch (Exception e) {
-            // 4. 【防暴力破解 - 失败处理】
-            // 捕获认证失败异常（密码错误、用户不存在等）
+            // 5. 【防暴力破解 - 失败处理】
             if (e instanceof BadCredentialsException || e instanceof InternalAuthenticationServiceException) {
-                // 计数器 +1
-                if (failCount == null) {
-                    // 第一次错误，设置初始值为1，过期时间5分钟
-                    redisCache.setCacheObject(failKey, 1, SystemConstants.MAX_RETRY_TIME, TimeUnit.MINUTES);
+                // 计算当前错误次数
+                int currentCount = (failCount == null ? 0 : failCount) + 1;
+
+                // 存入 Redis (刷新过期时间)
+                redisCache.setCacheObject(failKey, currentCount, SystemConstants.MAX_RETRY_TIME, TimeUnit.MINUTES);
+
+                // 计算剩余次数
+                int remaining = SystemConstants.MAX_RETRY_COUNT - currentCount;
+
+                // 生成提示消息
+                String errorMsg;
+                if (remaining > 0) {
+                    errorMsg = String.format("用户名或密码错误，您还可以尝试 %d 次", remaining);
                 } else {
-                    // 后续错误，次数+1，重新设置过期时间刷新窗口（或者保持原有过期时间也可，这里选择刷新窗口更严格）
-                    redisCache.setCacheObject(failKey, failCount + 1, SystemConstants.MAX_RETRY_TIME, TimeUnit.MINUTES);
+                    errorMsg = String.format("密码错误次数过多，请 %d 分钟后再试", SystemConstants.MAX_RETRY_TIME);
                 }
+                // 发布登录失败事件
+                eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.STATUS_DISABLE, errorMsg, ip, ua));
+
+                // 重点：抛出自定义异常，而不是原始的 BadCredentialsException
+                // 这样 GlobalExceptionHandler 会捕获 SystemException 并直接返回我们的 errorMsg 给前端
+                throw new SystemException(AppHttpCodeEnum.LOGIN_ERROR, errorMsg);
             }
             // 继续抛出异常，让 GlobalExceptionHandler 处理报错信息给前端
             // 登录日志：【发布失败事件】
-            String msg = (e instanceof BadCredentialsException) ? SystemConstants.LOG_LOGIN_FAIL : e.getMessage();
-            eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.LOG_FAIL, msg, ip, ua));
-
+            eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.LOG_FAIL, e.getMessage(), ip, ua));
             throw e;
         }
 

@@ -26,6 +26,7 @@ public class ArticleController {
 
     // 查询文章详情
     @GetMapping("/detail")
+    @SystemLog(businessName = "浏览文章详情")
     public ResponseResult<?> getArticleDetail(@RequestParam("id") Long id) {
         return ResponseResult.okResult(articleService.getArticleDetail(id));
     }

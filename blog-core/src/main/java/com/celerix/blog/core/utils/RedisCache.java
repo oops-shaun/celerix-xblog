@@ -23,6 +23,16 @@ public class RedisCache {
     public final RedisTemplate redisTemplate;
 
     /**
+     * 递增Hash中的值
+     * @param key Redis键
+     * @param hKey Hash键
+     * @param v 递增量
+     */
+    public void incrementCacheMapCount(String key, String hKey, int v) {
+        redisTemplate.opsForHash().increment(key, hKey, v);
+    }
+
+    /**
      * 缓存基本的对象，Integer、String、实体类等
      *
      * @param key   缓存的键值

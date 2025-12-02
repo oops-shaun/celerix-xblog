@@ -109,4 +109,9 @@ public class SystemConstants {
      * Redis Key：登录失败计数器
      */
     public static final String REDIS_LOGIN_FAIL_KEY = "xblog:auth:login:fail:";
+
+    /**
+     * Redis Key：文章浏览量 (Hash结构: xblog:article:viewCount -> {articleId: count})
+     */
+    public static final String REDIS_ARTICLE_VIEWCOUNT_KEY = "xblog:article:viewCount";
 }
