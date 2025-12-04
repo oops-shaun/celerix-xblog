@@ -13,6 +13,19 @@ public class SystemConstants {
     public static final int ARTICLE_STATUS_NORMAL = 0;
 
     /**
+     * 评论状态：根评论
+     */
+    public static final Long COMMENT_IS_ROOT = -1L;
+    /**
+     * 评论状态：正常
+     */
+    public static final String COMMENT_STATUS_NORMAL = "0";
+
+    /**
+     * 评论状态：审核中
+     */
+    public static final String COMMENT_STATUS_AUDIT = "2";
+    /**
      * 通用状态：正常 (用户、角色、菜单等)
      */
     public static final String STATUS_NORMAL = "0";
@@ -114,4 +127,13 @@ public class SystemConstants {
      * Redis Key：文章浏览量 (Hash结构: xblog:article:viewCount -> {articleId: count})
      */
     public static final String REDIS_ARTICLE_VIEWCOUNT_KEY = "xblog:article:viewCount";
+
+    /**
+     * Redis Key：评论点赞数
+     */
+    public static final String REDIS_COMMENT_LIKE_COUNT_KEY = "xblog:comment:like_count";
+    /**
+     * Redis Key：用户是否点赞
+     */
+    public static final String REDIS_COMMENT_USER_LIKE_KEY = "xblog:comment:user_like:";
 }

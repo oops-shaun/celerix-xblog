@@ -249,4 +249,25 @@ public class RedisCache {
     public Collection<String> keys(final String pattern) {
         return redisTemplate.keys(pattern);
     }
+
+    /**
+     * 判断集合中是否有指定值
+     */
+    public boolean isMember(String key, Object value) {
+        return Boolean.TRUE.equals(redisTemplate.opsForSet().isMember(key, value));
+    }
+
+    /**
+     * 向集合中添加值
+     */
+    public void addSetMember(String key, Object... values) {
+        redisTemplate.opsForSet().add(key, values);
+    }
+
+    /**
+     * 从集合中移除值
+     */
+    public void removeSetMember(String key, Object... values) {
+        redisTemplate.opsForSet().remove(key, values);
+    }
 }

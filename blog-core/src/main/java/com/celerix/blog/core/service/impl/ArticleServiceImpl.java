@@ -13,7 +13,6 @@ import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.mapper.ArticleMapper;
 import com.celerix.blog.core.mapper.CategoryMapper;
 import com.celerix.blog.core.service.ArticleService;
-import com.celerix.blog.core.service.CategoryService;
 import com.celerix.blog.core.utils.RedisCache;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

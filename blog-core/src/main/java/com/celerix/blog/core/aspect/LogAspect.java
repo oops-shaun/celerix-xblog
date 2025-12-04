@@ -116,7 +116,10 @@ public class LogAspect {
             if (jsonResult != null) {
                 try {
                     String resultStr = objectMapper.writeValueAsString(jsonResult);
-                    if (resultStr.length() > 2000) resultStr = resultStr.substring(0, 2000) + "...";
+                    // 【优化】截断长度改为 500，预留足够空间
+                    if (resultStr.length() > 500) {
+                        resultStr = resultStr.substring(0, 500) + "...(length=" + resultStr.length() + ")";
+                    }
                     logBuilder.jsonResult(resultStr);
                 } catch (Exception ex) {
                     logBuilder.jsonResult("结果序列化失败");

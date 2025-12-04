@@ -3,6 +3,9 @@ package com.celerix.blog.core.domain.entity;
 import java.util.Date;
 
 import java.io.Serializable;
+
+import com.baomidou.mybatisplus.annotation.FieldFill;
+import com.baomidou.mybatisplus.annotation.TableField;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -46,12 +49,16 @@ public class User  {
 // 最后登录时间
     private Date loginDate;
 // 创建者
+    @TableField(fill= FieldFill.INSERT)
     private Long createBy;
 // 创建时间
+    @TableField(fill=FieldFill.INSERT)
     private Date createTime;
 // 更新者
+    @TableField(fill=FieldFill.INSERT_UPDATE)
     private Long updateBy;
 // 更新时间
+    @TableField(fill=FieldFill.INSERT_UPDATE)
     private Date updateTime;
 // 逻辑删除(0未删, 1已删)
     private Integer delFlag;

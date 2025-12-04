@@ -121,7 +121,7 @@ public class BlogLoginServiceImpl implements BlogLoginService {
         redisCache.setCacheObject(SystemConstants.REDIS_BLOG_LOGIN_KEY + userId, loginUser, 24, TimeUnit.HOURS);
 
         // 9. 封装响应
-        UserInfoVo userInfoVo = userConverter.loginUsertoUserInfoVo(loginUser);
+        UserInfoVo userInfoVo = userConverter.usertoUserInfoVo(loginUser.getUser());
         BlogUserLoginVo vo = new BlogUserLoginVo(jwt, userInfoVo);
 
         // 登录日志：【发布成功事件】
