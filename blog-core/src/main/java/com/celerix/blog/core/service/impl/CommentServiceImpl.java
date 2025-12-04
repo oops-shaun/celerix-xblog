@@ -22,6 +22,7 @@ import com.celerix.blog.core.utils.RedisCache;
 import com.celerix.blog.core.utils.SecurityUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -36,6 +37,7 @@ import java.util.stream.Collectors;
  */
 @Service("commentService")
 @RequiredArgsConstructor
+@Slf4j
 public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> implements CommentService {
 
     private final CommentConverter commentConverter;
@@ -194,8 +196,10 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
 
         // 2. 批量查询数据库
         List<User> users = userService.listByIds(userIds);
-        // 【调试日志 1】看看查出来的用户对不对
-        System.out.println("查到的用户数量: " + users.size());
+        // 使用SLF4J日志，支持日志级别
+        if (log.isDebugEnabled()) {
+            log.debug("批量查询用户数量: {}, 用户ID列表: {}", users.size(), userIds);
+        }
 
         Map<Long, User> userMap = users.stream().collect(Collectors.toMap(User::getId, u -> u));
 
