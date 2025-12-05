@@ -15,10 +15,16 @@ import com.celerix.blog.core.domain.vo.PageVo;
  */
 public interface CommentService extends IService<Comment> {
 
-    PageVo getCommentList(String commentType, Long articleId, Integer pageNum, Integer pageSize);
+    //PageVo getChildrenCommentList(Long rootId, Integer pageNum, Integer pageSize);
+
+//    PageVo getCommentList(String commentType, Long articleId, Integer pageNum, Integer pageSize);
 
     boolean addComment(AddCommentDto addCommentDto);
 
     boolean likeComment(Long commentId);
+
+    PageVo getRootCommentList(String commentType, Long articleId, Integer pageNum, Integer pageSize);
+
+    PageVo getChildrenCommentList(Long rootId, Integer pageNum, Integer pageSize);
 }
 

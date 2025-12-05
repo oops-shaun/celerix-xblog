@@ -6,12 +6,15 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.experimental.Accessors;
+
 import java.util.Date;
 import java.util.List;
 
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
+//@Accessors(chain = true)
 public class CommentVo {
     private Long id;
 
@@ -53,6 +56,6 @@ public class CommentVo {
 
     private Date createTime;
 
-    // 子评论列表
-    private List<CommentVo> children;
+    // 【新增】子评论总数 (用于前端判断是否显示 "查看更多/下一页")
+    private Long childrenCount;
 }

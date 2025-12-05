@@ -16,16 +16,27 @@ public class CommentController {
 
     private final CommentService commentService;
 
-    @GetMapping("/commentList")
-    public ResponseResult<?> commentList(Long articleId, Integer pageNum, Integer pageSize) {
-        return ResponseResult.okResult(commentService.getCommentList(SystemConstants.ARTICLE_COMMENT, articleId, pageNum, pageSize));
+    @GetMapping("/rootCommentList")
+    @SystemLog(businessName = "分页查询根评论")
+    public ResponseResult<?> rootCommentList(@RequestParam Long articleId, @RequestParam Integer pageNum, @RequestParam Integer pageSize) {
+        return ResponseResult.okResult(commentService.getRootCommentList(SystemConstants.ARTICLE_COMMENT, articleId, pageNum, pageSize));
+    }
+    @GetMapping("/childrenCommentList")
+    @SystemLog(businessName = "分页查询子评论")
+    public ResponseResult<?> childrenCommentList(@RequestParam Long rootId, @RequestParam Integer pageNum, @RequestParam Integer pageSize) {
+        return ResponseResult.okResult(commentService.getChildrenCommentList(rootId, pageNum, pageSize));
     }
 
-    @GetMapping("/linkCommentList")
-    @SystemLog(businessName = "查询友链评论")
-    public ResponseResult<?> linkCommentList(Integer pageNum, Integer pageSize) {
-        return ResponseResult.okResult(commentService.getCommentList(SystemConstants.LINK_COMMENT, null, pageNum, pageSize));
-    }
+//    @GetMapping("/commentList")
+//    public ResponseResult<?> commentList(Long articleId, Integer pageNum, Integer pageSize) {
+//        return ResponseResult.okResult(commentService.getCommentList(SystemConstants.ARTICLE_COMMENT, articleId, pageNum, pageSize));
+//    }
+//
+//    @GetMapping("/linkCommentList")
+//    @SystemLog(businessName = "查询友链评论")
+//    public ResponseResult<?> linkCommentList(Integer pageNum, Integer pageSize) {
+//        return ResponseResult.okResult(commentService.getCommentList(SystemConstants.LINK_COMMENT, null, pageNum, pageSize));
+//    }
 
     @PostMapping
     @SystemLog(businessName = "发表评论")

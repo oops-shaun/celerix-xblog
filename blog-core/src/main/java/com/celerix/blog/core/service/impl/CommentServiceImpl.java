@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.CommentConverter;
 import com.celerix.blog.core.domain.dto.AddCommentDto;
-import com.celerix.blog.core.domain.dto.CommentListDto;
 import com.celerix.blog.core.domain.entity.Comment;
 import com.celerix.blog.core.domain.entity.User;
 import com.celerix.blog.core.domain.vo.CommentVo;
@@ -46,57 +45,165 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     private final IpLocationUtils ipLocationUtils;
     private final RedisCache redisCache;
 
+
+    /**
+     * 分页查询根评论列表
+     * */
     @Override
-    public PageVo getCommentList(String commentType, Long articleId, Integer pageNum, Integer pageSize) {
-        // 1. 根据文章id查询根评论
+    public PageVo getRootCommentList(String commentType, Long articleId, Integer pageNum, Integer pageSize) {
+        // 根据文章ID查询根评论
         LambdaQueryWrapper<Comment> queryWrapper = new LambdaQueryWrapper<>();
-        // 评论类型：如果是文章评论，必须传articleId
-        queryWrapper.eq(Objects.equals(SystemConstants.ARTICLE_COMMENT,commentType), Comment::getArticleId, articleId);
-        // 评论类型
-        queryWrapper.eq(Comment::getType, commentType);
-        // 状态必须正常
-        queryWrapper.eq(Comment::getStatus, SystemConstants.COMMENT_STATUS_NORMAL);
-        // 根评论
+        // 评论类型：区分文章评论还是友链评论
+        queryWrapper.eq(Objects.equals(commentType,SystemConstants.ARTICLE_COMMENT),Comment::getArticleId,articleId);
+        // 查询正常发布的评论
+        queryWrapper.eq(Comment::getStatus,SystemConstants.COMMENT_STATUS_NORMAL);
+        // 查询根评论
         queryWrapper.eq(Comment::getRootId, SystemConstants.COMMENT_IS_ROOT);
-        // 按时间倒序（最新的在最上面）
+        // 按时间排序
         queryWrapper.orderByDesc(Comment::getCreateTime);
 
-        // 封装分页返回
-        // 创建分页对象
         // 分页查询
-        Page<Comment> commentPage = new Page<>(pageNum, pageSize);
-        // 执行分页查询
-        page(commentPage, queryWrapper);
-        List<Comment> rootComments = commentPage.getRecords();
-        if (rootComments.isEmpty()) {
-            return new PageVo(Collections.emptyList(), 0L);
-        }
-        // 2. VO转换 (使用 MapStruct)
-        List<CommentVo> commentVos = toCommentVoList(rootComments);
+        Page<Comment> page = new Page<>(pageNum, pageSize);
+        page(page, queryWrapper);
+        List<Comment> rootComments = page.getRecords();
+        Long pageTotal = page.getTotal();
 
-        // 3. 批量查询子评论
-        List<Long> rootIds = rootComments.stream().map(Comment::getId).collect(Collectors.toList());
+        // 补全用户信息：昵称、头像
+        List<CommentVo> rootCommentsVo = commentConverter.toCommentVoList(rootComments);
+        rootCommentsVo = fillUserInfo(rootCommentsVo);
 
-        LambdaQueryWrapper<Comment> childWrapper = new LambdaQueryWrapper<>();
-        childWrapper.in(Comment::getRootId, rootIds);
-        childWrapper.eq(Comment::getStatus, SystemConstants.COMMENT_STATUS_NORMAL);
-        childWrapper.orderByAsc(Comment::getCreateTime);
-        List<Comment> childComments = list(childWrapper);
-
-        // 3.3 转换子评论 VO
-        List<CommentVo> childCommentVos = toCommentVoList(childComments);
-
-        // 3.4 内存分组
-        Map<Long, List<CommentVo>> childrenMap = childCommentVos.stream()
-                .collect(Collectors.groupingBy(CommentVo::getRootId));
-
-        // 3.5 组装
-        for (CommentVo rootVo : commentVos) {
-            rootVo.setChildren(childrenMap.getOrDefault(rootVo.getId(), Collections.emptyList()));
-        }
-
-        return new PageVo(commentVos, commentPage.getTotal());
+        PageVo pageVo = new PageVo(rootCommentsVo,pageTotal);
+        return pageVo;
     }
+    /**
+     * 分页查询子评论列表
+     * */
+    @Override
+    public PageVo getChildrenCommentList(Long rootId, Integer pageNum, Integer pageSize) {
+        LambdaQueryWrapper<Comment> queryWrapper = new LambdaQueryWrapper<>();
+        // 查询正常发布的评论
+        queryWrapper.eq(Comment::getStatus,SystemConstants.COMMENT_STATUS_NORMAL);
+        // 查询评论
+        queryWrapper.eq(Comment::getRootId, rootId);
+        // 按时间排序
+        queryWrapper.orderByDesc(Comment::getCreateTime);
+
+        // 分页查询
+        Page<Comment> page = new Page<>(pageNum, pageSize);
+        page(page, queryWrapper);
+        List<Comment> comments = page.getRecords();
+        Long pageTotal = page.getTotal();
+
+        // 补全用户信息：昵称、头像
+        List<CommentVo> commentsVo = commentConverter.toCommentVoList(comments);
+        commentsVo = fillUserInfo(commentsVo);
+
+        PageVo pageVo = new PageVo(commentsVo,pageTotal);
+        return pageVo;
+    }
+
+    /**
+     * 补全用户信息
+     * */
+    private List<CommentVo> fillUserInfo(List<CommentVo> list) {
+
+        if (list.isEmpty()) return list;
+
+        // 1. 统计所有需要查询的用户ID
+        Set<Long> userIds = new HashSet<>();
+        list.forEach(vo -> {
+            userIds.add(vo.getCreateBy());
+            if (vo.getToCommentUserId() != null && vo.getToCommentUserId() != -1)
+                userIds.add(vo.getToCommentUserId());
+        });
+
+        // 2. 批量查询用户
+        Map<Long, User> userMap = userService.listByIds(userIds)
+                .stream()
+                .collect(Collectors.toMap(User::getId, u -> u));
+
+        // 3. 批量补全用户信息
+        list.forEach(vo -> {
+
+            /** 评论者信息 */
+            User createUser = userMap.get(vo.getCreateBy());
+            if (createUser != null) {
+                vo.setUsername(createUser.getNickName());
+                vo.setAvatar(createUser.getAvatar());
+            }
+
+            /** 被回复者信息 */
+            if (vo.getToCommentUserId() != null && vo.getToCommentUserId() != -1) {
+                User toUser = userMap.get(vo.getToCommentUserId());
+                if (toUser != null) {
+                    vo.setToCommentUserName(toUser.getNickName());
+                }
+            }
+
+            /** 子评论数量 */
+            if (vo.getRootId() == -1) {
+                // 正确：rootId = 评论 id
+                Long childrenCount = count(new LambdaQueryWrapper<Comment>()
+                        .eq(Comment::getRootId, vo.getId())
+                        .eq(Comment::getStatus, SystemConstants.COMMENT_STATUS_NORMAL));
+                vo.setChildrenCount(childrenCount);
+            }
+        });
+
+        return list;
+    }
+
+//    @Override
+//    public PageVo getCommentList(String commentType, Long articleId, Integer pageNum, Integer pageSize) {
+//        // 1. 根据文章id查询根评论
+//        LambdaQueryWrapper<Comment> queryWrapper = new LambdaQueryWrapper<>();
+//        // 评论类型：如果是文章评论，必须传articleId
+//        queryWrapper.eq(Objects.equals(SystemConstants.ARTICLE_COMMENT,commentType), Comment::getArticleId, articleId);
+//        // 评论类型
+//        queryWrapper.eq(Comment::getType, commentType);
+//        // 状态必须正常
+//        queryWrapper.eq(Comment::getStatus, SystemConstants.COMMENT_STATUS_NORMAL);
+//        // 根评论
+//        queryWrapper.eq(Comment::getRootId, SystemConstants.COMMENT_IS_ROOT);
+//        // 按时间倒序（最新的在最上面）
+//        queryWrapper.orderByDesc(Comment::getCreateTime);
+//
+//        // 封装分页返回
+//        // 创建分页对象
+//        // 分页查询
+//        Page<Comment> commentPage = new Page<>(pageNum, pageSize);
+//        // 执行分页查询
+//        page(commentPage, queryWrapper);
+//        List<Comment> rootComments = commentPage.getRecords();
+//        if (rootComments.isEmpty()) {
+//            return new PageVo(Collections.emptyList(), 0L);
+//        }
+//        // 2. VO转换 (使用 MapStruct)
+//        List<CommentVo> commentVos = toCommentVoList(rootComments);
+//
+//        // 3. 批量查询子评论
+//        List<Long> rootIds = rootComments.stream().map(Comment::getId).collect(Collectors.toList());
+//
+//        LambdaQueryWrapper<Comment> childWrapper = new LambdaQueryWrapper<>();
+//        childWrapper.in(Comment::getRootId, rootIds);
+//        childWrapper.eq(Comment::getStatus, SystemConstants.COMMENT_STATUS_NORMAL);
+//        childWrapper.orderByAsc(Comment::getCreateTime);
+//        List<Comment> childComments = list(childWrapper);
+//
+//        // 3.3 转换子评论 VO
+//        List<CommentVo> childCommentVos = toCommentVoList(childComments);
+//
+//        // 3.4 内存分组
+//        Map<Long, List<CommentVo>> childrenMap = childCommentVos.stream()
+//                .collect(Collectors.groupingBy(CommentVo::getRootId));
+//
+//        // 3.5 组装
+//        for (CommentVo rootVo : commentVos) {
+//            rootVo.setChildren(childrenMap.getOrDefault(rootVo.getId(), Collections.emptyList()));
+//        }
+//
+//        return new PageVo(commentVos, commentPage.getTotal());
+//    }
 
     @Override
     public boolean addComment(AddCommentDto addCommentDto) {
@@ -170,6 +277,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
 
         return true;
     }
+
 
     /**
      * 工具方法：Entity List -> VO List 并回填用户信息
