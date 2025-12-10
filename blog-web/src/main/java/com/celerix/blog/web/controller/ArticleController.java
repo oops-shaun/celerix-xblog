@@ -2,6 +2,7 @@ package com.celerix.blog.web.controller;
 
 import com.celerix.blog.core.annotation.SystemLog;
 import com.celerix.blog.core.domain.ResponseResult;
+import com.celerix.blog.core.domain.vo.HotArticleVo;
 import com.celerix.blog.core.service.ArticleService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -9,6 +10,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -29,5 +32,15 @@ public class ArticleController {
     @SystemLog(businessName = "浏览文章详情")
     public ResponseResult<?> getArticleDetail(@RequestParam("id") Long id) {
         return ResponseResult.okResult(articleService.getArticleDetail(id));
+    }
+
+    @GetMapping("/hotArticleList")
+    @SystemLog(businessName = "查询热门文章")
+    public ResponseResult<?> hotArticleList() {
+        // 1. 调用 Service 获取纯数据
+        List<HotArticleVo> list = articleService.getHotArticleList();
+
+        // 2. 在这里统一封装成 JSON 响应结构
+        return ResponseResult.okResult(list);
     }
 }

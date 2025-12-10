@@ -3,6 +3,7 @@ package com.celerix.blog.core.service;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.celerix.blog.core.domain.entity.Article;
 import com.celerix.blog.core.domain.vo.ArticleDetailVo;
+import com.celerix.blog.core.domain.vo.HotArticleVo;
 import com.celerix.blog.core.domain.vo.PageVo;
 import org.springframework.http.ResponseEntity;
 
@@ -20,5 +21,7 @@ public interface ArticleService extends IService<Article> {
     PageVo articleList(Integer pageNum, Integer pageSize);
 
     ArticleDetailVo getArticleDetail(Long id);
+
+    List<HotArticleVo> getHotArticleList();
 }
 

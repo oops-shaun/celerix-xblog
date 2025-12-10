@@ -136,4 +136,12 @@ public class SystemConstants {
      * Redis Key：用户是否点赞
      */
     public static final String REDIS_COMMENT_USER_LIKE_KEY = "xblog:comment:user_like:";
+    /**
+     * Redis Key：热点文章列表
+     */
+    public static final String REDIS_HOT_ARTICLE_LIST_KEY = "xblog:article:hot_list";
+    /**
+     * Redis Key：点赞持久化的缓冲队列
+     */
+    public static final String REDIS_LIKE_ASYNC_QUEUE = "xblog:comment:like:queue";
 }

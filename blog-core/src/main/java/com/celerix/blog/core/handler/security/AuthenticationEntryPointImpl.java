@@ -8,6 +8,7 @@ import jakarta.annotation.Resource;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,7 @@ import java.io.IOException;
  * 认证失败处理器 (401)
  */
 @Component
+@Slf4j
 public class AuthenticationEntryPointImpl implements AuthenticationEntryPoint {
 
     @Resource
@@ -26,7 +28,7 @@ public class AuthenticationEntryPointImpl implements AuthenticationEntryPoint {
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException) throws IOException, ServletException {
         // 打印异常信息，方便调试
-        authException.printStackTrace();
+        log.warn("匿名用户尝试访问受保护资源：{}，原因：{}", request.getRequestURI(), authException.getMessage());
 
         // 响应 JSON
         ResponseResult<?> result = ResponseResult.errorResult(AppHttpCodeEnum.NEED_LOGIN.getCode(), "用户认证失败，请重新登录");

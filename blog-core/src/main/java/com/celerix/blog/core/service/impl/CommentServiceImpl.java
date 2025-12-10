@@ -7,11 +7,13 @@ import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.CommentConverter;
 import com.celerix.blog.core.domain.dto.AddCommentDto;
 import com.celerix.blog.core.domain.entity.Comment;
+import com.celerix.blog.core.domain.entity.CommentLike;
 import com.celerix.blog.core.domain.entity.User;
 import com.celerix.blog.core.domain.vo.CommentVo;
 import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.exception.SystemException;
+import com.celerix.blog.core.mapper.CommentLikeMapper;
 import com.celerix.blog.core.mapper.CommentMapper;
 import com.celerix.blog.core.service.CommentService;
 import com.celerix.blog.core.service.UserService;
@@ -26,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -44,6 +47,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     private final HttpServletRequest request;
     private final IpLocationUtils ipLocationUtils;
     private final RedisCache redisCache;
+    private final CommentLikeMapper commentLikeMapper;
 
 
     /**
@@ -256,24 +260,41 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
     @Override
     public boolean likeComment(Long commentId) {
         Long userId = SecurityUtils.getUserId();
-
-        // 1. 判断用户是否已点赞 (查询 Redis Set)
         String userLikeKey = SystemConstants.REDIS_COMMENT_USER_LIKE_KEY + userId;
+
+        // 1. 判断是否已点赞
+        // 注意：这里不能直接用 isMember，因为 key 可能过期了。
+        // 如果 key 不存在，说明是冷用户，无需专门去数据库查（反正马上要修改状态了），
+        // 或者是缓存过期了。直接操作即可，Redis Set 会自动去重。
         boolean isLiked = redisCache.isMember(userLikeKey, commentId);
 
         if (isLiked) {
-            // 2. 如果已点赞 -> 取消点赞
-            // 2.1 浏览量 -1
+            // --- 取消点赞 ---
+            // 1. 减少点赞数
             redisCache.incrementCacheMapCount(SystemConstants.REDIS_COMMENT_LIKE_COUNT_KEY, commentId.toString(), -1);
-            // 2.2 从用户的点赞集合中移除
+            // 2. 移除用户点赞记录
             redisCache.removeSetMember(userLikeKey, commentId);
+
+            // 3. 【异步持久化】推入队列：标识为 -1 (取消点赞)
+            // 格式：userId:commentId:type (type: 1点赞, 0取消)
+            String msg = userId + ":" + commentId + ":0";
+            redisCache.setCacheList(SystemConstants.REDIS_LIKE_ASYNC_QUEUE, Collections.singletonList(msg));
+
         } else {
-            // 3. 如果未点赞 -> 点赞
-            // 3.1 浏览量 +1
+            // --- 点赞 ---
+            // 1. 增加点赞数
             redisCache.incrementCacheMapCount(SystemConstants.REDIS_COMMENT_LIKE_COUNT_KEY, commentId.toString(), 1);
-            // 3.2 加入用户的点赞集合
+            // 2. 添加用户点赞记录
             redisCache.addSetMember(userLikeKey, commentId);
+
+            // 3. 【异步持久化】推入队列：标识为 1 (点赞)
+            String msg = userId + ":" + commentId + ":1";
+            redisCache.setCacheList(SystemConstants.REDIS_LIKE_ASYNC_QUEUE, Collections.singletonList(msg));
         }
+
+        // 4. 【核心优化】刷新 TTL
+        // 只要用户有操作，就说明他是活跃的，给他的 Key 续期 24 小时
+        redisCache.expire(userLikeKey, 24, TimeUnit.HOURS);
 
         return true;
     }
@@ -369,11 +390,20 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
             // 4.2 回填 isLiked 状态
             if (loginUserId != null) {
                 String userLikeKey = SystemConstants.REDIS_COMMENT_USER_LIKE_KEY + loginUserId;
-                // 注意：这里循环查 Redis Set 会有性能损耗，但 set.isMember 很快。
-                // 极致优化：可以将该用户点赞的所有 commentId 一次性取出来放到内存 Set 中匹配
-                // 但考虑到分页只有10条，循环查是可以接受的。
+
+                // 【核心改造：Cache Aside 模式】
+                // 1. 先判断 Redis 中是否有该用户的点赞数据 (hasKey)
+                if (!redisCache.hasKey(userLikeKey)) {
+                    // 2. 如果 Key 不存在 (过期了 or 第一次登录)，从 MySQL 加载
+                    loadUserLikeDataToRedis(loginUserId);
+                }
+
+                // 3. 再判断是否点赞
                 boolean isLiked = redisCache.isMember(userLikeKey, vo.getId());
                 vo.setIsLiked(isLiked);
+
+                // 4. 顺便续期 (看列表也算活跃)
+                redisCache.expire(userLikeKey, 24, TimeUnit.HOURS);
             } else {
                 vo.setIsLiked(false);
             }
@@ -381,4 +411,34 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
 
         return commentVos;
     }
+
+    /**
+     * 从数据库加载用户点赞数据到 Redis (懒加载)
+     */
+    private void loadUserLikeDataToRedis(Long userId) {
+        // 1. 查数据库
+        LambdaQueryWrapper<CommentLike> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(CommentLike::getUserId, userId);
+        List<CommentLike> likes = commentLikeMapper.selectList(queryWrapper);
+
+        String userLikeKey = SystemConstants.REDIS_COMMENT_USER_LIKE_KEY + userId;
+
+        if (likes.isEmpty()) {
+            // 如果没数据，也要存一个空 Set (或特殊值) 防止缓存穿透
+            // 这里简单处理：存一个 -1 (无效ID)，设较短过期时间
+            redisCache.addSetMember(userLikeKey, -1L);
+            redisCache.expire(userLikeKey, 1, TimeUnit.HOURS);
+            return;
+        }
+
+        // 2. 提取 CommentId
+        // 注意：Set操作需要变长参数，这里用循环添加或者转数组
+        for (CommentLike like : likes) {
+            redisCache.addSetMember(userLikeKey, like.getCommentId());
+        }
+
+        // 3. 设置过期时间 (例如 24 小时)
+        redisCache.expire(userLikeKey, 24, TimeUnit.HOURS);
+    }
 }
+

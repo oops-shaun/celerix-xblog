@@ -19,7 +19,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(SystemException.class)
     public ResponseResult<?> systemExceptionHandler(SystemException e) {
         // 打印异常信息
-        log.error("出现业务异常！msg:{}", e.getMsg());
+        log.error("业务异常：{}", e.getMsg(), e);
+        // 封装错误信息返回给前端，HTTP 状态码通常依然是 200，业务码是 e.getCode()
         return ResponseResult.errorResult(e.getCode(), e.getMsg());
     }
 
