@@ -99,5 +99,6 @@ public class UpdateCommentLikeJob {
                 log.error("同步点赞关系异常, 数据: {}", obj, e);
             }
         }
+        log.info("定时任务：同步点赞关系成功");
     }
 }
