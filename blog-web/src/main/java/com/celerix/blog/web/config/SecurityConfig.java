@@ -43,6 +43,7 @@ public class SecurityConfig {
                         // 允许匿名访问文章列表、文章详情等
                         .requestMatchers("/article/articleList", "/article/detail/**", "/article/hotArticleList").permitAll()
                         .requestMatchers("/comment/rootCommentList","/comment/childrenCommentList").permitAll()
+                        .requestMatchers("/link/linkList").permitAll()
                         // 如果有 Swagger 文档，通常也在这里放行
                         // .requestMatchers("/doc.html", "/webjars/**", "/swagger-resources/**", "/v3/api-docs/**").permitAll()
                         // 2. 退出接口需要认证

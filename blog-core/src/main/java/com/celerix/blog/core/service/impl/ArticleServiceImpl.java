@@ -40,7 +40,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
 
     @Override
     public List<HotArticleVo> getHotArticleList() {
-// 1. 获取热点列表 (List结构只存"排名结构"和"基础信息")
+        // 1. 获取热点列表 (List结构只存"排名结构"和"基础信息")
         String key = SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY;
         List<HotArticleVo> hotArticleVos = redisCache.getCacheList(key);
 
