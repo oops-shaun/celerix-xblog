@@ -58,6 +58,8 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
         // 根据文章ID查询根评论
         LambdaQueryWrapper<Comment> queryWrapper = new LambdaQueryWrapper<>();
         // 评论类型：区分文章评论还是友链评论
+        queryWrapper.eq(Objects.equals(commentType,SystemConstants.LINK_COMMENT),Comment::getType,SystemConstants.LINK_COMMENT);
+        // 根据文章ID查询根评论
         queryWrapper.eq(Objects.equals(commentType,SystemConstants.ARTICLE_COMMENT),Comment::getArticleId,articleId);
         // 查询正常发布的评论
         queryWrapper.eq(Comment::getStatus,SystemConstants.COMMENT_STATUS_NORMAL);

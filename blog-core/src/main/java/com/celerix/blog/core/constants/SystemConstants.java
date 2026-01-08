@@ -39,6 +39,10 @@ public class SystemConstants {
      * 友链状态：审核通过
      */
     public static final String LINK_STATUS_NORMAL = "0";
+    /**
+     * 友链状态：待审核
+     */
+    public static final String LINK_STATUS_WAIT = "2";
 
     /**
      * 用户类型：管理员

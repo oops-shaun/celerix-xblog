@@ -48,3 +48,9 @@ logging:
     com.celerix: debug
   pattern:
     console: "%clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr(%-5p) %clr(%logger{36}){cyan} - %m%n"
+
+oss:
+  access-key: ${OSS_ACCESS_KEY}
+  secret-key: ${OSS_SECRET_KEY}
+  bucket: celerix-blog
+  CDNName: http://www.example.org/

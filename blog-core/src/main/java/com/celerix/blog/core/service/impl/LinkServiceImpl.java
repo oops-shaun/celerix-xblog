@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.LinkConverter;
+import com.celerix.blog.core.domain.dto.SubmitLinkDto;
 import com.celerix.blog.core.domain.entity.Link;
 import com.celerix.blog.core.domain.vo.LinkListVo;
 import com.celerix.blog.core.domain.vo.PageVo;
@@ -45,5 +46,13 @@ public class LinkServiceImpl extends ServiceImpl<LinkMapper, Link> implements Li
         PageVo pageVo = new PageVo(linkListVos,total);
 
         return pageVo;
+    }
+
+    // 提交友链供审核
+    @Override
+    public boolean submitLink(SubmitLinkDto submitLinkDto) {
+        Link link = linkConverter.submitLinkToLink(submitLinkDto);
+        link.setStatus(SystemConstants.LINK_STATUS_WAIT);
+        return save(link);
     }
 }

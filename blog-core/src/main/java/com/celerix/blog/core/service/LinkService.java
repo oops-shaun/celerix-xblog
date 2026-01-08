@@ -1,6 +1,7 @@
 package com.celerix.blog.core.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.celerix.blog.core.domain.dto.SubmitLinkDto;
 import com.celerix.blog.core.domain.entity.Link;
 import com.celerix.blog.core.domain.vo.PageVo;
 
@@ -14,5 +15,7 @@ import com.celerix.blog.core.domain.vo.PageVo;
 public interface LinkService extends IService<Link> {
 
     PageVo linkList(Integer pageNum, Integer pageSize);
+
+    boolean submitLink(SubmitLinkDto submitLinkDto);
 }
 

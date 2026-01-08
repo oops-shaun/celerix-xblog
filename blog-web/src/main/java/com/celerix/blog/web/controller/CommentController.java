@@ -16,27 +16,23 @@ public class CommentController {
 
     private final CommentService commentService;
 
-    @GetMapping("/rootCommentList")
-    @SystemLog(businessName = "分页查询根评论")
-    public ResponseResult<?> rootCommentList(@RequestParam Long articleId, @RequestParam Integer pageNum, @RequestParam Integer pageSize) {
+    @GetMapping("/rootArticleCommentList")
+    @SystemLog(businessName = "分页查询文章根评论")
+    public ResponseResult<?> rootArticleCommentList(@RequestParam Long articleId, @RequestParam Integer pageNum, @RequestParam Integer pageSize) {
         return ResponseResult.okResult(commentService.getRootCommentList(SystemConstants.ARTICLE_COMMENT, articleId, pageNum, pageSize));
     }
+
+    @GetMapping("/rootLinkCommentList")
+    @SystemLog(businessName = "分页查询友链根评论")
+    public ResponseResult<?> rootLinkCommentList(@RequestParam Integer pageNum, @RequestParam Integer pageSize) {
+        return ResponseResult.okResult(commentService.getRootCommentList(SystemConstants.LINK_COMMENT, null, pageNum, pageSize));
+    }
+
     @GetMapping("/childrenCommentList")
-    @SystemLog(businessName = "分页查询子评论")
+    @SystemLog(businessName = "分页查询文章子评论")
     public ResponseResult<?> childrenCommentList(@RequestParam Long rootId, @RequestParam Integer pageNum, @RequestParam Integer pageSize) {
         return ResponseResult.okResult(commentService.getChildrenCommentList(rootId, pageNum, pageSize));
     }
-
-//    @GetMapping("/commentList")
-//    public ResponseResult<?> commentList(Long articleId, Integer pageNum, Integer pageSize) {
-//        return ResponseResult.okResult(commentService.getCommentList(SystemConstants.ARTICLE_COMMENT, articleId, pageNum, pageSize));
-//    }
-//
-//    @GetMapping("/linkCommentList")
-//    @SystemLog(businessName = "查询友链评论")
-//    public ResponseResult<?> linkCommentList(Integer pageNum, Integer pageSize) {
-//        return ResponseResult.okResult(commentService.getCommentList(SystemConstants.LINK_COMMENT, null, pageNum, pageSize));
-//    }
 
     @PostMapping
     @SystemLog(businessName = "发表评论")
