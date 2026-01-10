@@ -1,0 +1,21 @@
+package com.celerix.blog.core.service;
+
+import com.baomidou.mybatisplus.extension.service.IService;
+import com.celerix.blog.core.domain.entity.Tag;
+import com.celerix.blog.core.domain.vo.TagVo;
+
+import java.util.List;
+import java.util.Map;
+
+
+/**
+ * 标签表(Tag)表服务接口
+ *
+ * @author celerix
+ * @since 2026-01-10 11:28:26
+ */
+public interface TagService extends IService<Tag> {
+
+    Map<Long, List<TagVo>> getTagsMapByArticleIds(List<Long> articleIds);
+}
+

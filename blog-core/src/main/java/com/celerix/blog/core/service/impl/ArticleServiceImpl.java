@@ -7,20 +7,18 @@ import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.ArticleConverter;
 import com.celerix.blog.core.domain.entity.Article;
 import com.celerix.blog.core.domain.entity.Category;
-import com.celerix.blog.core.domain.vo.ArticleDetailVo;
-import com.celerix.blog.core.domain.vo.ArticleListVo;
-import com.celerix.blog.core.domain.vo.HotArticleVo;
-import com.celerix.blog.core.domain.vo.PageVo;
+import com.celerix.blog.core.domain.vo.*;
 import com.celerix.blog.core.mapper.ArticleMapper;
-import com.celerix.blog.core.mapper.CategoryMapper;
+import com.celerix.blog.core.mapper.TagMapper;
 import com.celerix.blog.core.service.ArticleService;
+import com.celerix.blog.core.service.CategoryService;
+import com.celerix.blog.core.service.TagService;
 import com.celerix.blog.core.utils.RedisCache;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**
@@ -34,7 +32,8 @@ import java.util.stream.Collectors;
 public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> implements ArticleService {
 
     private final ArticleConverter articleConverter;
-    private final CategoryMapper categoryMapper;
+    private final CategoryService categoryService;
+    private final TagService tagService;
     private final RedisCache redisCache;
 
 
@@ -100,49 +99,83 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         page(articlePage, queryWrapper);
         List<Article> articles = articlePage.getRecords();
         // ----------------- 【核心修改开始】 -----------------
-        // 4. 从 Redis 获取最新浏览量并回填
-        // 4.1 提取当前页所有文章的 ID 集合
-        List<Object> articleIds = articles.stream()
-                .map(article -> article.getId().toString())
-                .collect(Collectors.toList());
+        // 基础判空：如果本页无数据，直接返回，避免后续无效的 I/O 操作
+        if (CollectionUtils.isEmpty(articles)) {
+            return new PageVo(Collections.emptyList(), 0L);
+        }
 
-        if (!articleIds.isEmpty()) {
-            // 4.2 批量从 Redis 获取浏览量 (性能优化：一次网络请求搞定所有 ID)
-            // 结果 list 的顺序与入参 articleIds 的顺序是一致的
-            List<Integer> viewCounts = redisCache.getMultiCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, articleIds);
+        // 2. 提取 ID 集合，为批量查询做准备
+        List<Long> articleIds = articles.stream().map(Article::getId).collect(Collectors.toList());
+        Set<Long> categoryIds = articles.stream().map(Article::getCategoryId).collect(Collectors.toSet());
 
-            // 4.3 遍历回填
-            for (int i = 0; i < articles.size(); i++) {
-                Integer redisCount = viewCounts.get(i);
-                // Redis 中有数据才覆盖，防止 Redis 数据丢失显示 null
-                if (redisCount != null) {
-                    articles.get(i).setViewCount(redisCount.longValue());
+        // 3. 【并发/并行优化点】批量获取关联数据
+        // 3.1 批量回填 Redis 实时浏览量
+        fillViewCountFromRedis(articles, articleIds);
+
+        // 3.2 批量获取分类映射 (Key: CategoryId, Value: CategoryName)
+        Map<Long, String> categoryMap = getCategoryNameMap(categoryIds);
+
+        // 3.3 批量获取标签映射 (Key: ArticleId, Value: List<TagVo>)
+        Map<Long, List<TagVo>> articleTagMap = tagService.getTagsMapByArticleIds(articleIds);
+
+        // 4. 内存聚合：将基础数据、分类信息、标签信息组装进 VO
+        List<ArticleListVo> articleListVos = articles.stream().map(article -> {
+            ArticleListVo vo = articleConverter.toListVo(article);
+
+            // 设置分类名称：从内存 Map 获取，复杂度 O(1)
+            vo.setCategoryName(categoryMap.getOrDefault(article.getCategoryId(), null));
+
+            // 设置标签列表：从内存 Map 获取，复杂度 O(1)
+            vo.setTags(articleTagMap.getOrDefault(article.getId(), Collections.emptyList()));
+
+            return vo;
+        }).collect(Collectors.toList());
+
+        return new PageVo(articleListVos, articlePage.getTotal());
+
+        // ----------------- 【核心修改结束】 -----------------
+    }
+
+    /**
+     * 辅助方法：批量从 Redis 获取并回填浏览量
+     */
+    private void fillViewCountFromRedis(List<Article> articles, List<Long> articleIds) {
+        try {
+            // 1. 将 Long 类型的 ID 转换为 String 列表
+            List<String> idStrings = articleIds.stream()
+                    .map(Object::toString)
+                    .collect(Collectors.toList());
+
+            // 2. 【核心修复点】直接传入 idStrings 集合。
+            // 不要使用 Collections.singleton()，否则会导致嵌套集合引发 ClassCastException
+            List<Integer> viewCounts = redisCache.getMultiCacheMapValue(
+                    SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY,
+                    idStrings
+            );
+
+            // 3. 遍历回填
+            if (!CollectionUtils.isEmpty(viewCounts)) {
+                for (int i = 0; i < articles.size(); i++) {
+                    Integer count = viewCounts.get(i);
+                    if (count != null) {
+                        articles.get(i).setViewCount(count.longValue());
+                    }
                 }
             }
+        } catch (Exception e) {
+            log.error("Redis 浏览量回填异常", e);
         }
-        // ----------------- 【核心修改结束】 -----------------
+    }
 
-        long total = articlePage.getTotal();
-        // 5. 封装并返回
-        // 不能直接只用 converter，因为需要查询分类名称
-        List<ArticleListVo> articleListVos = articles.stream()
-                .map(article -> {
-                    // 1. 先进行基础属性转换 (Article -> Vo)
-                    ArticleListVo vo = articleConverter.toListVo(article);
+    /**
+     * 辅助方法：批量获取分类 ID 与名称的映射
+     */
+    private Map<Long, String> getCategoryNameMap(Set<Long> categoryIds) {
+        if (CollectionUtils.isEmpty(categoryIds)) return Collections.emptyMap();
 
-                    // 2. 根据 categoryId 查询分类名称
-                    // 注意：这里需要判空，防止 article.getCategoryId() 为空
-                    if (article.getCategoryId() != null) {
-                        Category category = categoryMapper.selectById(article.getCategoryId());
-                        if (category != null) {
-                            vo.setCategoryName(category.getName());
-                        }
-                    }
-                    return vo;
-                })
-                .collect(Collectors.toList());
-
-        return new PageVo(articleListVos, total);
+        // TODO: 在 CategoryService 中实现批量查询接口，并配合本地缓存（如 Caffeine）
+        return categoryService.listByIds(categoryIds).stream()
+                .collect(Collectors.toMap(Category::getId, Category::getName, (v1, v2) -> v1));
     }
 
     @Override
@@ -151,7 +184,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         Article article = getById(id);
 
         // 2 查询文章分类
-        Category category = categoryMapper.selectById(article.getCategoryId());
+        CategoryVo category = categoryService.getCategoryVo(article.getCategoryId());
 
         // 3 浏览量 +1 (异步更新 Redis)
         redisCache.incrementCacheMapCount(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString(), 1);
@@ -168,6 +201,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
 
         return articleDetailVo;
     }
+
+
 
 
 }

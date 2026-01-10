@@ -1,10 +1,17 @@
 package com.celerix.blog.core.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.celerix.blog.core.constants.SystemConstants;
+import com.celerix.blog.core.convert.CategoryConverter;
 import com.celerix.blog.core.domain.entity.Category;
+import com.celerix.blog.core.domain.vo.CategoryDetailVo;
 import com.celerix.blog.core.domain.vo.CategoryVo;
+import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.mapper.CategoryMapper;
 import com.celerix.blog.core.service.CategoryService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -16,12 +23,57 @@ import java.util.List;
  * @since 2025-11-30 16:24:51
  */
 @Service("categoryService")
+@RequiredArgsConstructor
 public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> implements CategoryService {
 
-    @Override
-    public List<CategoryVo> getCategoryList() {
-        // 查询正式发布文章的分类ID
+    private final CategoryConverter CategoryConverter;
 
-        return List.of();
+    @Override
+    public List<CategoryDetailVo> getCategoryList() {
+        // 查询正式发布文章的分类ID
+        LambdaQueryWrapper<Category> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(Category::getStatus, SystemConstants.STATUS_NORMAL);
+        queryWrapper.eq(Category::getDelFlag, SystemConstants.NOT_DELETED);
+
+        List<Category> categories = list(queryWrapper);
+        List<CategoryDetailVo> categoryDetailVoList = CategoryConverter.toCategoryDetailVoList(categories);
+        return categoryDetailVoList;
     }
+
+    // 分页查询分类列表
+    @Override
+    public PageVo getCategoryList(Integer pageNum, Integer pageSize) {
+        // 查询正式发布文章的分类ID
+        LambdaQueryWrapper<Category> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(Category::getStatus, SystemConstants.STATUS_NORMAL);
+        queryWrapper.eq(Category::getDelFlag, SystemConstants.NOT_DELETED);
+
+        // 执行分页查询
+        Page<Category> page = new Page<>(pageNum, pageSize);
+        page(page, queryWrapper);
+        List<Category> categories = page.getRecords();
+        long total = page.getTotal();
+
+        List<CategoryDetailVo> categoryDetailVoList = CategoryConverter.toCategoryDetailVoList(categories);
+        PageVo pageVo = new PageVo(categoryDetailVoList, total);
+        return pageVo;
+    }
+
+    // 根据分类Id查询分类详情
+    @Override
+    public CategoryDetailVo detail(Long id) {
+        Category category = getById(id);
+        CategoryDetailVo categoryDetailVo = CategoryConverter.toCategoryDetailVo(category);
+        return categoryDetailVo;
+    }
+
+    // 文章列表查询分类名使用：根据分类id查询分类名
+    @Override
+    public CategoryVo getCategoryVo(Long id) {
+        Category category = getById(id);
+        CategoryVo categoryVo = CategoryConverter.toCategoryVo(category);
+        return categoryVo;
+    }
+
+
 }

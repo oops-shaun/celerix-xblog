@@ -8,8 +8,9 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class CategoryVo {
+
     private Long id;
-    private String description;
+
     private String name;
-    private String status;
+
 }

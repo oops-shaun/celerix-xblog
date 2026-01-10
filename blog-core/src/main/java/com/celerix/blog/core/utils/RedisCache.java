@@ -232,13 +232,12 @@ public class RedisCache {
 
     /**
      * 获取多个Hash中的数据
-     *
-     * @param key   Redis键
-     * @param hKeys Hash键集合
-     * @return Hash对象集合
+     * * 优化点：将 Collection<Object> 改为 Collection<?>
+     * 理由：通配符允许传入 List<String>, Set<Long> 等任何类型的集合，符合 OCP 开闭原则
      */
-    public <T> List<T> getMultiCacheMapValue(final String key, final Collection<Object> hKeys) {
-        return redisTemplate.opsForHash().multiGet(key, hKeys);
+    public <T> List<T> getMultiCacheMapValue(final String key, final Collection<?> hKeys) {
+        // Spring Data Redis 的 multiGet 本身接收的就是 Collection<?>，没必要在这里强行限制为 Object
+        return redisTemplate.opsForHash().multiGet(key, (Collection) hKeys);
     }
 
     /**

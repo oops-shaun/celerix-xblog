@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.Date;
+import java.util.List;
 
 @Data
 @AllArgsConstructor
@@ -25,6 +26,8 @@ public class ArticleListVo {
     //所属分类名
     private String categoryName;
 
+    // 新增标签列表
+    private List<TagVo> tags;
 
     //缩略图
     private String thumbnail;

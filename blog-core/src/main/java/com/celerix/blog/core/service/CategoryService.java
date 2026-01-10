@@ -2,7 +2,9 @@ package com.celerix.blog.core.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.celerix.blog.core.domain.entity.Category;
+import com.celerix.blog.core.domain.vo.CategoryDetailVo;
 import com.celerix.blog.core.domain.vo.CategoryVo;
+import com.celerix.blog.core.domain.vo.PageVo;
 
 import java.util.List;
 
@@ -15,6 +17,13 @@ import java.util.List;
  */
 public interface CategoryService extends IService<Category> {
 
-    List<CategoryVo> getCategoryList();
+    List<CategoryDetailVo> getCategoryList();
+
+    PageVo getCategoryList(Integer pageNum, Integer pageSize);
+
+    CategoryDetailVo detail(Long id);
+
+    CategoryVo getCategoryVo(Long id);
+
 }
 

@@ -2,6 +2,7 @@ package com.celerix.blog.core.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.celerix.blog.core.domain.entity.Menu;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
@@ -13,5 +14,5 @@ import java.util.List;
  * @since 2025-11-27 22:01:06
  */
 public interface MenuMapper extends BaseMapper<Menu> {
-    List<String> selectPermsByUserId(Long userId);
+    List<String> selectPermsByUserId(@Param("userId") Long userId);
 }

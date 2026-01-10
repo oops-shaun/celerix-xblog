@@ -31,6 +31,11 @@ public class SystemConstants {
     public static final String STATUS_NORMAL = "0";
 
     /**
+     * 通用状态：删除标记（0，正常，1，逻辑删除）
+     */
+    public static final int NOT_DELETED = 0;
+
+    /**
      * 通用状态：停用/异常
      */
     public static final String STATUS_DISABLE = "1";
@@ -63,6 +68,11 @@ public class SystemConstants {
      * 登录失败重试间隔时间（分钟）
      */
     public static final int MAX_RETRY_TIME = 5;
+
+    /**
+     * 分类状态：正常
+     */
+    public static final String CATEGORY_STATUS_NORMAL = "0";
 
     /**
      * 菜单类型：目录
@@ -148,4 +158,5 @@ public class SystemConstants {
      * Redis Key：点赞持久化的缓冲队列
      */
     public static final String REDIS_LIKE_ASYNC_QUEUE = "xblog:comment:like:queue";
+
 }
