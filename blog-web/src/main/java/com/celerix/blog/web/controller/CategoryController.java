@@ -21,4 +21,10 @@ public class CategoryController {
     public ResponseResult<?> getCategoryList(@RequestParam("pageNum") Integer pageNum, @RequestParam("pageSize")Integer pageSize) {
         return ResponseResult.okResult(categoryService.getCategoryList(pageNum,pageSize));
     }
+
+    @GetMapping("/allCategoryNames")
+    @SystemLog(businessName = "查询所有分类名")
+    public ResponseResult<?> getAllCategories() {
+        return ResponseResult.okResult(categoryService.getAllCategories());
+    }
 }

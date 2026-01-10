@@ -6,11 +6,13 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.ArticleConverter;
 import com.celerix.blog.core.domain.entity.Article;
+import com.celerix.blog.core.domain.entity.ArticleTag;
 import com.celerix.blog.core.domain.entity.Category;
 import com.celerix.blog.core.domain.vo.*;
 import com.celerix.blog.core.mapper.ArticleMapper;
 import com.celerix.blog.core.mapper.TagMapper;
 import com.celerix.blog.core.service.ArticleService;
+import com.celerix.blog.core.service.ArticleTagService;
 import com.celerix.blog.core.service.CategoryService;
 import com.celerix.blog.core.service.TagService;
 import com.celerix.blog.core.utils.RedisCache;
@@ -34,8 +36,85 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     private final ArticleConverter articleConverter;
     private final CategoryService categoryService;
     private final TagService tagService;
+    private final ArticleTagService articleTagService;
     private final RedisCache redisCache;
 
+    @Override
+    public PageVo articleListByTagId(Long tagId, Integer pageNum, Integer pageSize) {
+
+        // 1. 判断该标签下是否有文章
+        LambdaQueryWrapper<ArticleTag> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(ArticleTag::getTagId, tagId);
+
+        List<ArticleTag> articleTags = articleTagService.list(queryWrapper);
+
+        if (CollectionUtils.isEmpty(articleTags)) {
+            return new PageVo(Collections.emptyList(), 0L);
+        }
+
+        // 2. 提取文章ID列表
+        List<Long> articleIds = articleTags.stream()
+                .map(ArticleTag::getArticleId)
+                .distinct()
+                .collect(Collectors.toList());
+
+        // 3. 分页查询文章（数据库负责分页，不在内存分页）
+        Page<Article> page = new Page<>(pageNum, pageSize);
+
+        LambdaQueryWrapper<Article> articleQuery = new LambdaQueryWrapper<>();
+        articleQuery.eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL);
+        articleQuery.eq(Article::getDelFlag, SystemConstants.NOT_DELETED);
+        articleQuery.in(Article::getId, articleIds);
+        articleQuery.orderByDesc(Article::getCreateTime);
+
+        page(page, articleQuery);
+
+        List<Article> articles = page.getRecords();
+        if (CollectionUtils.isEmpty(articles)) {
+            return new PageVo(Collections.emptyList(), page.getTotal());
+        }
+
+        // 4. 批量数据准备
+        List<Long> pageArticleIds = articles.stream().map(Article::getId).collect(Collectors.toList());
+        Set<Long> categoryIds = articles.stream().map(Article::getCategoryId).collect(Collectors.toSet());
+
+        // 4.1 回填浏览量
+        fillViewCountFromRedis(articles, pageArticleIds);
+
+        // 4.2 批量查询分类名称映射
+        Map<Long, String> categoryMap = getCategoryNameMap(categoryIds);
+
+        // 4.3 批量查询标签列表映射
+        Map<Long, List<TagVo>> articleTagMap = tagService.getTagsMapByArticleIds(pageArticleIds);
+
+        // 5. 组装 VO 列表
+        List<ArticleListVo> articleListVos = articles.stream().map(article -> {
+            ArticleListVo vo = articleConverter.toListVo(article);
+
+            vo.setCategoryName(categoryMap.getOrDefault(article.getCategoryId(), null));
+            vo.setTags(articleTagMap.getOrDefault(article.getId(), Collections.emptyList()));
+
+            return vo;
+        }).collect(Collectors.toList());
+
+        // 6. 返回分页结构
+        return new PageVo(articleListVos, page.getTotal());
+    }
+
+    @Override
+    public PageVo articleListByCategoryId(Long categoryId, Integer pageNum, Integer pageSize) {
+        LambdaQueryWrapper<Article> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(Article::getDelFlag, SystemConstants.NOT_DELETED);
+        queryWrapper.eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL);
+        queryWrapper.eq(Article::getCategoryId, categoryId);
+
+        Page<Article> articlePage = new Page<>(pageNum, pageSize);
+        Long total = articlePage.getTotal();
+        List<Article> articleList = articlePage.getRecords();
+        List<ArticleListVo> articleListVos = articleConverter.toListVos(articleList);
+        PageVo pageVo = new PageVo(articleListVos,total);
+        return pageVo;
+    }
 
     @Override
     public List<HotArticleVo> getHotArticleList() {
@@ -201,8 +280,5 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
 
         return articleDetailVo;
     }
-
-
-
 
 }

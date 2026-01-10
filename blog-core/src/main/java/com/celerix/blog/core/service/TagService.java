@@ -17,5 +17,9 @@ import java.util.Map;
 public interface TagService extends IService<Tag> {
 
     Map<Long, List<TagVo>> getTagsMapByArticleIds(List<Long> articleIds);
+
+    // 查询所有tag名
+    List<TagVo> getAllTags();
+
 }
 

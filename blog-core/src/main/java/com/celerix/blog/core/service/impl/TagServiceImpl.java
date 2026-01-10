@@ -1,11 +1,17 @@
 package com.celerix.blog.core.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.celerix.blog.core.constants.SystemConstants;
+import com.celerix.blog.core.convert.TagConverter;
 import com.celerix.blog.core.domain.dto.ArticleTagDto;
+import com.celerix.blog.core.domain.entity.Category;
 import com.celerix.blog.core.domain.entity.Tag;
+import com.celerix.blog.core.domain.vo.CategoryVo;
 import com.celerix.blog.core.domain.vo.TagVo;
 import com.celerix.blog.core.mapper.TagMapper;
 import com.celerix.blog.core.service.TagService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
 
@@ -21,7 +27,10 @@ import java.util.stream.Collectors;
  * @since 2026-01-10 11:28:26
  */
 @Service("tagService")
+@RequiredArgsConstructor
 public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagService {
+
+    private final TagConverter tagConverter;
 
     // 根据文章IDs获取Tags
     @Override
@@ -43,5 +52,18 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
                     return vo;
                 }, Collectors.toList())
         ));
+    }
+
+    // 分类页面：查询所有分类名
+    @Override
+    public List<TagVo> getAllTags() {
+        // TODO：之后可优化为树形结构查询
+        LambdaQueryWrapper<Tag> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(Tag::getDelFlag, SystemConstants.NOT_DELETED);
+
+        List<Tag> tagList = list(queryWrapper);
+        List<TagVo> tagVoList = tagConverter.toTagVoList(tagList);
+        return tagVoList;
+
     }
 }

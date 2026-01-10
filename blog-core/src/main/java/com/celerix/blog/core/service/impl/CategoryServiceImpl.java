@@ -26,7 +26,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> implements CategoryService {
 
-    private final CategoryConverter CategoryConverter;
+    private final CategoryConverter categoryConverter;
+
+
 
     @Override
     public List<CategoryDetailVo> getCategoryList() {
@@ -36,7 +38,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         queryWrapper.eq(Category::getDelFlag, SystemConstants.NOT_DELETED);
 
         List<Category> categories = list(queryWrapper);
-        List<CategoryDetailVo> categoryDetailVoList = CategoryConverter.toCategoryDetailVoList(categories);
+        List<CategoryDetailVo> categoryDetailVoList = categoryConverter.toCategoryDetailVoList(categories);
         return categoryDetailVoList;
     }
 
@@ -54,7 +56,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         List<Category> categories = page.getRecords();
         long total = page.getTotal();
 
-        List<CategoryDetailVo> categoryDetailVoList = CategoryConverter.toCategoryDetailVoList(categories);
+        List<CategoryDetailVo> categoryDetailVoList = categoryConverter.toCategoryDetailVoList(categories);
         PageVo pageVo = new PageVo(categoryDetailVoList, total);
         return pageVo;
     }
@@ -63,7 +65,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
     @Override
     public CategoryDetailVo detail(Long id) {
         Category category = getById(id);
-        CategoryDetailVo categoryDetailVo = CategoryConverter.toCategoryDetailVo(category);
+        CategoryDetailVo categoryDetailVo = categoryConverter.toCategoryDetailVo(category);
         return categoryDetailVo;
     }
 
@@ -71,8 +73,22 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
     @Override
     public CategoryVo getCategoryVo(Long id) {
         Category category = getById(id);
-        CategoryVo categoryVo = CategoryConverter.toCategoryVo(category);
+        CategoryVo categoryVo = categoryConverter.toCategoryVo(category);
         return categoryVo;
+    }
+
+    // 分类页面：查询所有分类名
+    @Override
+    public List<CategoryVo> getAllCategories() {
+        // TODO：之后可优化为树形结构查询
+        LambdaQueryWrapper<Category> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(Category::getDelFlag, SystemConstants.NOT_DELETED);
+        queryWrapper.eq(Category::getStatus, SystemConstants.STATUS_NORMAL);
+
+        List<Category> categoryList = list(queryWrapper);
+        List<CategoryVo> categoryVoList = categoryConverter.toCategoryVoList(categoryList);
+        return categoryVoList;
+
     }
 
 

@@ -1,9 +1,7 @@
 package com.celerix.blog.core.convert;
 
 import com.celerix.blog.core.domain.entity.Article;
-import com.celerix.blog.core.domain.vo.ArticleDetailVo;
-import com.celerix.blog.core.domain.vo.ArticleListVo;
-import com.celerix.blog.core.domain.vo.HotArticleVo;
+import com.celerix.blog.core.domain.vo.*;
 import org.mapstruct.Mapper;
 import org.mapstruct.factory.Mappers;
 

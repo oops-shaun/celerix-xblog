@@ -41,9 +41,11 @@ public class SecurityConfig {
                         .requestMatchers("/login").permitAll()
                         // 【修复点】：企业级做法是将公共只读接口放行
                         // 允许匿名访问文章列表、文章详情等
-                        .requestMatchers("/article/articleList", "/article/detail/**", "/article/hotArticleList").permitAll()
+                        .requestMatchers("/article/articleList", "/article/detail/**", "/article/hotArticleList", "/article/tagId", "/article/categoryId").permitAll()
                         .requestMatchers("/comment/rootArticleCommentList","/comment/rootLinkCommentList","/comment/childrenCommentList").permitAll()
                         .requestMatchers("/link/linkList").permitAll()
+                        .requestMatchers("/tag/allTagNames").permitAll()
+                        .requestMatchers("/category/allCategoryNames","/category/categoryList").permitAll()
                         // 如果有 Swagger 文档，通常也在这里放行
                         // .requestMatchers("/doc.html", "/webjars/**", "/swagger-resources/**", "/v3/api-docs/**").permitAll()
                         // 2. 退出接口需要认证

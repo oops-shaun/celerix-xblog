@@ -10,11 +10,12 @@ import java.util.List;
 @Mapper(componentModel = "spring")
 public interface CategoryConverter {
 
-
     CategoryVo toCategoryVo(Category category);
 
     CategoryDetailVo toCategoryDetailVo(Category category);
 
     List<CategoryDetailVo> toCategoryDetailVoList(List<Category> categories);
+
+    List<CategoryVo> toCategoryVoList(List<Category> categories);
 
 }

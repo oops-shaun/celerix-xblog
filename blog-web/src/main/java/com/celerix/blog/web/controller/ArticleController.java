@@ -20,6 +20,19 @@ public class ArticleController {
 
     private final ArticleService articleService;
 
+    // 根据分类名分页查询文章列表
+    @GetMapping("/categoryId")
+    @SystemLog(businessName = "分类名分页查询文章列表")
+    public ResponseResult<?> articleListByCategoryId(@RequestParam("categoryId") Long categoryId, @RequestParam("pageNum") Integer pageNum, @RequestParam("pageSize") Integer pageSize) {
+        return ResponseResult.okResult(articleService.articleListByCategoryId(categoryId, pageNum, pageSize));
+    }
+
+    // 根据标签名分页查询文章列表
+    @GetMapping("/tagId")
+    @SystemLog(businessName = "标签名分页查询文章列表")
+    public ResponseResult<?> articleListByTagId(@RequestParam("tagId") Long tagId, @RequestParam("pageNum") Integer pageNum, @RequestParam("pageSize") Integer pageSize) {
+        return ResponseResult.okResult(articleService.articleListByTagId(tagId, pageNum, pageSize));
+    }
     // 分页查询文章列表
     @GetMapping("/articleList")
     public ResponseResult<?> articleList(@RequestParam("pageNum") Integer pageNum, @RequestParam("pageSize") Integer pageSize) {
@@ -43,4 +56,5 @@ public class ArticleController {
         // 2. 在这里统一封装成 JSON 响应结构
         return ResponseResult.okResult(list);
     }
+
 }

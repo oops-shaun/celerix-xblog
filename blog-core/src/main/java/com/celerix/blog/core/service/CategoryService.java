@@ -25,5 +25,6 @@ public interface CategoryService extends IService<Category> {
 
     CategoryVo getCategoryVo(Long id);
 
+    List<CategoryVo> getAllCategories();
 }
 
