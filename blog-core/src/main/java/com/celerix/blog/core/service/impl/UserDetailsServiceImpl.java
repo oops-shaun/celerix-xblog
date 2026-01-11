@@ -14,8 +14,10 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -32,7 +34,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         LambdaQueryWrapper<User> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(User::getUserName, username);
         User user = userMapper.selectOne(queryWrapper);
-        if (user == null) {
+        if (Objects.isNull(user)) {
             throw new UsernameNotFoundException("用户不存在");
         }
 
@@ -44,21 +46,18 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         // 3. 查询权限信息
         // 如果是后台管理员用户（type=1通常是前台，0是后台管理员，根据sys_user表设计调整）
         // sys_user 表注释：type 用户类型(0管理员, 1普通用户)
-        List<String> permissions = null;
-        if (Objects.equals(SystemConstants.USER_TYPE_ADMIN,user.getType())) {
-            // 如果是超级管理员，通常拥有所有权限
-            // 这里为了简单，我们定义一个特殊的权限标识 "admin" 或直接查询所有
-            // 更好的做法是：写一个 selectAllPerms 方法查询所有可用权限
-            // 这里演示：如果 ID 是 1 (超级管理员)，给所有权限
+        Set<String> permissions = null;
+        if (Objects.equals(SystemConstants.USER_TYPE_ADMIN, user.getType())) {
             if (Objects.equals(user.getId(), SystemConstants.ADMIN_ID)) {
-                permissions = List.of("*:*:*"); // 这是一个通配符，表示拥有所有权限
+                // 超管给予所有权限
+                permissions = Set.of("*:*:*");
             } else {
-                // 其他管理员，查具体权限
+                // 其它用户查询所拥有的权限
                 permissions = menuMapper.selectPermsByUserId(user.getId());
             }
         } else {
-            // 普通用户（前台用户），可能不需要复杂权限，或者也走一样的查询
-            permissions = menuMapper.selectPermsByUserId(user.getId());
+            // 普通用户逻辑...
+            permissions = new HashSet<>();
         }
         // 4. 返回自定义的 LoginUser
         return new LoginUser(user, permissions);

@@ -63,7 +63,7 @@ public class BlogLoginServiceImpl implements BlogLoginService {
         try {
             // 3. 执行认证
             UsernamePasswordAuthenticationToken authenticationToken =
-                    new UsernamePasswordAuthenticationToken(username, blogUserLoginDto.getPassword());
+                    new UsernamePasswordAuthenticationToken(username, blogUserLoginDto.getPassWord());
 
             // 如果密码错误，这里会抛出 BadCredentialsException
             authenticate = authenticationManager.authenticate(authenticationToken);

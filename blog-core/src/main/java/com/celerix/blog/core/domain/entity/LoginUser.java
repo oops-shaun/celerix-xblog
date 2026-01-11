@@ -9,10 +9,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
-import java.util.Collection;
-import java.util.Collections;
-import java.util.List;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Data
@@ -28,7 +25,7 @@ public class LoginUser implements UserDetails {
      * 我们只存这两个核心数据到 Redis
      */
     private User user;
-    private List<String> permissions;
+    private Set<String> permissions;
 
     /**
      * 运行时缓存的权限集合
@@ -38,7 +35,7 @@ public class LoginUser implements UserDetails {
     @JsonIgnore
     private List<SimpleGrantedAuthority> authorities;
 
-    public LoginUser(User user, List<String> permissions) {
+    public LoginUser(User user, Set<String> permissions) {
         this.user = user;
         this.permissions = permissions;
     }
@@ -46,15 +43,13 @@ public class LoginUser implements UserDetails {
     @Override
     @JsonIgnore // 2. 关键：禁止将复杂的 authorities 对象序列化到 Redis
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        // 如果已经计算过，直接返回缓存
         if (authorities != null) {
             return authorities;
         }
-
-        // 重新计算并缓存
+        // 优化 Stream 写法
         authorities = Optional.ofNullable(permissions)
-                .orElse(Collections.emptyList())
                 .stream()
+                .flatMap(Collection::stream) // 处理 Set<String>
                 .map(SimpleGrantedAuthority::new)
                 .collect(Collectors.toList());
         return authorities;

@@ -5,6 +5,7 @@ import com.celerix.blog.core.domain.entity.Menu;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
+import java.util.Set;
 
 
 /**
@@ -14,5 +15,9 @@ import java.util.List;
  * @since 2025-11-27 22:01:06
  */
 public interface MenuMapper extends BaseMapper<Menu> {
-    List<String> selectPermsByUserId(@Param("userId") Long userId);
+    Set<String> selectPermsByUserId(@Param("userId") Long userId);
+
+    Set<Menu> selectAllRouterMenu();
+
+    Set<Menu> selectRouterMenuByUserId(Long userId);
 }

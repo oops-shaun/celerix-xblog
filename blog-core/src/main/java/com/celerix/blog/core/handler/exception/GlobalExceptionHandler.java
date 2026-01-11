@@ -6,6 +6,8 @@ import com.celerix.blog.core.exception.SystemException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -36,6 +38,18 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 处理 @RequestBody 参数校验失败
+     */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseResult<?> handleMethodArgumentNotValidException(MethodArgumentNotValidException e) {
+        BindingResult bindingResult = e.getBindingResult();
+        String msg = bindingResult.getFieldError() != null
+                ? bindingResult.getFieldError().getDefaultMessage()
+                : "参数校验失败";
+        return ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR, msg);
+    }
+
+    /**
      * 处理其他未知异常
      */
     @ExceptionHandler(Exception.class)
@@ -44,4 +58,5 @@ public class GlobalExceptionHandler {
         // 返回统一的 "系统错误" 状态码 (500)
         return ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR.getCode(), e.getMessage());
     }
+
 }

@@ -23,4 +23,24 @@ public class SecurityUtils {
     public static Long getUserId() {
         return getLoginUser().getUser().getId();
     }
+
+    /**
+     * 判断当前登录用户是否为超级管理员
+     * @return true 是超管
+     */
+    public static boolean isAdmin() {
+        Long id = getUserId();
+        // 这里的 1L 需要和你数据库里 admin 用户的 ID 对应
+        // 建议使用 SystemConstants.ADMIN_ID
+        return id != null && 1L == id;
+    }
+
+    /**
+     * 判断指定用户ID是否为超级管理员
+     * @param userId 用户ID
+     * @return true 是超管
+     */
+    public static boolean isAdmin(Long userId) {
+        return userId != null && 1L == userId;
+    }
 }
