@@ -100,7 +100,7 @@ public class AdminLoginServiceImpl implements AdminLoginService {
 
                 // 重点：抛出自定义异常，而不是原始的 BadCredentialsException
                 // 这样 GlobalExceptionHandler 会捕获 SystemException 并直接返回我们的 errorMsg 给前端
-                throw new SystemException(AppHttpCodeEnum.LOGIN_ERROR, errorMsg);
+                throw new SystemException(AppHttpCodeEnum.LOGIN_ERROR);
             }
             // 继续抛出异常，让 GlobalExceptionHandler 处理报错信息给前端
             // 登录日志：【发布失败事件】
