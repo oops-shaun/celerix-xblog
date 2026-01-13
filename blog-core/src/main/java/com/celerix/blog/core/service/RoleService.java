@@ -1,9 +1,12 @@
 package com.celerix.blog.core.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.celerix.blog.core.domain.dto.ChangeRoleStatusDto;
+import com.celerix.blog.core.domain.dto.RoleDto;
 import com.celerix.blog.core.domain.entity.Role;
+import com.celerix.blog.core.domain.vo.PageVo;
+import com.celerix.blog.core.domain.vo.RoleVo;
 
-import java.util.List;
 import java.util.Set;
 
 
@@ -15,5 +18,17 @@ import java.util.Set;
  */
 public interface RoleService extends IService<Role> {
     Set<String> selectRoleKeyByUserId(Long id);
+
+    PageVo list(Integer pageNum, Integer pageSize);
+
+    RoleVo roleDetail(Integer roleId);
+
+    boolean addRole(RoleDto roleDto);
+
+    boolean updateRole(RoleDto roleDto);
+
+    boolean deleteRole(Set<Long> roleIds);
+
+    boolean changeRoleStatus(ChangeRoleStatusDto changeRoleStatusDto);
 }
 

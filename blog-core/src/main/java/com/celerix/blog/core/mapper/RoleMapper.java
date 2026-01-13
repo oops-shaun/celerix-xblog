@@ -2,7 +2,10 @@ package com.celerix.blog.core.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.celerix.blog.core.domain.entity.Role;
+import com.celerix.blog.core.domain.vo.RoleSimpleVo;
+import org.apache.ibatis.annotations.Param;
 
+import java.util.List;
 import java.util.Set;
 
 
@@ -15,4 +18,8 @@ import java.util.Set;
 public interface RoleMapper extends BaseMapper<Role> {
 
     Set<String> selectRoleKeyByUserId(Long id);
+
+    int batchLogicalDelete(@Param("roleIds") Set<Long> roleIds);
+
+    List<RoleSimpleVo> selectAllRoles();
 }

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.ArticleConverter;
+import com.celerix.blog.core.domain.dto.AddArticleDto;
 import com.celerix.blog.core.domain.entity.Article;
 import com.celerix.blog.core.domain.entity.ArticleTag;
 import com.celerix.blog.core.domain.entity.Category;
@@ -114,6 +115,23 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         List<ArticleListVo> articleListVos = articleConverter.toListVos(articleList);
         PageVo pageVo = new PageVo(articleListVos,total);
         return pageVo;
+    }
+
+    @Override
+    public boolean add(AddArticleDto addArticleDto) {
+        Article article = articleConverter.toArticle(addArticleDto);
+        return save(article);
+    }
+
+    @Override
+    public boolean update(AddArticleDto addArticleDto) {
+        Article article = articleConverter.toArticle(addArticleDto);
+        return updateById(article);
+    }
+
+    @Override
+    public boolean delete(Set<Integer> articleIds) {
+        return removeByIds(articleIds);
     }
 
     @Override

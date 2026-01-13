@@ -34,4 +34,11 @@
           AND m.menu_type IN ('M', 'C')
         ORDER BY m.parent_id, m.order_num
     </select>
+
+    <select id="selectAllMenus" resultType="com.celerix.blog.core.domain.entity.Menu">
+        SELECT id, menu_name, parent_id, menu_type, status, del_flag
+        FROM sys_menu
+        WHERE del_flag = 0 AND status = '0'
+        ORDER BY parent_id, order_num
+    </select>
 </mapper>

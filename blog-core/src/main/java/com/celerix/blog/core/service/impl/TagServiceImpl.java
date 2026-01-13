@@ -1,23 +1,30 @@
 package com.celerix.blog.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.TagConverter;
+import com.celerix.blog.core.domain.dto.AddTagDto;
 import com.celerix.blog.core.domain.dto.ArticleTagDto;
+import com.celerix.blog.core.domain.dto.TagListDto;
+import com.celerix.blog.core.domain.dto.UpdateTagDto;
 import com.celerix.blog.core.domain.entity.Category;
 import com.celerix.blog.core.domain.entity.Tag;
 import com.celerix.blog.core.domain.vo.CategoryVo;
+import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.domain.vo.TagVo;
 import com.celerix.blog.core.mapper.TagMapper;
 import com.celerix.blog.core.service.TagService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -65,5 +72,44 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
         List<TagVo> tagVoList = tagConverter.toTagVoList(tagList);
         return tagVoList;
 
+    }
+
+    @Override
+    public PageVo pageTagList(Integer pageNum, Integer pageSize, TagListDto tagListDto) {
+        LambdaQueryWrapper<Tag> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(StringUtils.hasText(tagListDto.getName()),Tag::getName, tagListDto.getName());
+        queryWrapper.eq(StringUtils.hasText(tagListDto.getRemark()),Tag::getRemark, tagListDto.getRemark());
+
+        // 分页查询
+        Page<Tag> page = new Page<>(pageNum, pageSize);
+        page(page, queryWrapper);
+
+        // 封装数据
+        PageVo pageVo = new PageVo(page.getRecords(), page.getTotal());
+        return pageVo;
+    }
+
+    @Override
+    public boolean addTag(AddTagDto addTagDto) {
+        Tag tag = tagConverter.toTag(addTagDto);
+        return save(tag);
+    }
+
+    @Override
+    public boolean deleteTagByIds(Set<Integer> tagIds){
+        return removeByIds(tagIds);
+    }
+
+    @Override
+    public TagVo getTagById(Long tagId) {
+        Tag tag = getById(tagId);
+        TagVo tagVo = tagConverter.toTagVo(tag);
+        return tagVo;
+    }
+
+    @Override
+    public boolean updateTag(UpdateTagDto updateTagDto) {
+        Tag tag = tagConverter.toTag(updateTagDto);
+        return updateById(tag);
     }
 }

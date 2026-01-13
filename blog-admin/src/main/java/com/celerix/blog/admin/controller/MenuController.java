@@ -7,7 +7,10 @@ import com.celerix.blog.core.domain.entity.Menu;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.exception.SystemException;
 import com.celerix.blog.core.service.MenuService;
+import com.celerix.blog.core.valid.MenuAddGroup;
+import com.celerix.blog.core.valid.MenuUpdateGroup;
 import lombok.RequiredArgsConstructor;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Set;
@@ -32,7 +35,7 @@ public class MenuController {
      * 2. 新增菜单
      */
     @PostMapping
-    public ResponseResult<?> add(@RequestBody AddMenuDto addMenuDto) {
+    public ResponseResult<?> add(@Validated(MenuAddGroup.class) @RequestBody AddMenuDto addMenuDto) {
         boolean flag = menuService.save(addMenuDto);
         return flag? ResponseResult.okResult():ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR);
     }
@@ -49,7 +52,7 @@ public class MenuController {
      * 4. 修改菜单
      */
     @PutMapping
-    public ResponseResult<?> edit(@RequestBody UpdateMenuDto menu) {
+    public ResponseResult<?> edit( @Validated(MenuUpdateGroup.class) UpdateMenuDto menu) {
         if (menu.getId().equals(menu.getParentId())) {
             throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "修改菜单'" + menu.getMenuName() + "'失败，上级菜单不能选择自己");
         }
@@ -60,7 +63,7 @@ public class MenuController {
      * 5. 删除菜单
      */
     @DeleteMapping("/{menuId}")
-    public ResponseResult<?> remove(@PathVariable("menuId") Long menuId) {
+    public ResponseResult<?> delete(@PathVariable("menuId") Long menuId) {
         return menuService.deleteMenu(menuId)? ResponseResult.okResult():ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR);
     }
 

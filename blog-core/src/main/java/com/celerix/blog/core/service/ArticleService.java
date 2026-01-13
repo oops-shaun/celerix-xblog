@@ -1,6 +1,7 @@
 package com.celerix.blog.core.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.celerix.blog.core.domain.dto.AddArticleDto;
 import com.celerix.blog.core.domain.entity.Article;
 import com.celerix.blog.core.domain.vo.ArticleDetailVo;
 import com.celerix.blog.core.domain.vo.HotArticleVo;
@@ -8,6 +9,7 @@ import com.celerix.blog.core.domain.vo.PageVo;
 import org.springframework.http.ResponseEntity;
 
 import java.util.List;
+import java.util.Set;
 
 
 /**
@@ -27,5 +29,11 @@ public interface ArticleService extends IService<Article> {
     PageVo articleListByTagId(Long tagId, Integer pageNum, Integer pageSize);
 
     PageVo articleListByCategoryId(Long categoryId, Integer pageNum, Integer pageSize);
+
+    boolean add(AddArticleDto article);
+
+    boolean update(AddArticleDto articleDto);
+
+    boolean delete(Set<Integer> articleIds);
 }
 

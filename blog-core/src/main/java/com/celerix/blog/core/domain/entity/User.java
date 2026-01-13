@@ -6,6 +6,7 @@ import java.io.Serializable;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.TableField;
+import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -42,7 +43,8 @@ public class User  {
     private String phonenumber;
 // 性别(0男, 1女, 2未知)
     private String sex;
-// 头像地址
+    // 默认头像
+    @TableField(fill = FieldFill.INSERT)
     private String avatar;
 // 最后登录IP
     private String loginIp;

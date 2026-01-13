@@ -1,5 +1,8 @@
 package com.celerix.blog.core.domain.dto;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -10,38 +13,45 @@ import lombok.NoArgsConstructor;
  * @author makejava
  * @since 2025-10-29 19:49:02
  */
-@SuppressWarnings("serial")
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 public class UpdateMenuDto {
-//菜单ID@TableId
+
+    @NotNull(message = "菜单ID不能为空")
     private Long id;
 
-//菜单名称
+    @NotBlank(message = "菜单名称不能为空")
     private String menuName;
-//父菜单ID
+
     private Long parentId;
-//显示顺序
+
+    @NotNull(message = "显示顺序不能为空")
     private Integer orderNum;
-//路由地址
+
+    /** C类型菜单时必填 */
     private String path;
 
-    // 组件路径
+    /** C类型菜单时必填 */
     private String component;
-    // 权限标识(如: system:user:list)
+
+    /** F类型按钮时必填 */
     private String perms;
 
-//菜单类型（M目录 C菜单 F按钮）
+    /** M目录 / C菜单 / F按钮 */
+    @Pattern(regexp = "M|C|F", message = "菜单类型必须为 M/C/F")
     private String menuType;
-//菜单状态（0显示 1隐藏）
+
+    /** 显示状态（0显示 1隐藏） */
+    @Pattern(regexp = "0|1", message = "显示状态必须为 0 或 1")
     private String visible;
-//菜单状态（0正常 1停用）
+
+    /** 菜单状态（0正常 1停用） */
+    @Pattern(regexp = "0|1", message = "菜单状态必须为 0 或 1")
     private String status;
-//菜单图标
+
     private String icon;
-//备注
+
     private String remark;
-
-
 }
+

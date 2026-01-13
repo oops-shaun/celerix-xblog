@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.CategoryConverter;
+import com.celerix.blog.core.domain.dto.AddCategoryDto;
+import com.celerix.blog.core.domain.dto.UpdateCategoryDto;
 import com.celerix.blog.core.domain.entity.Category;
 import com.celerix.blog.core.domain.vo.CategoryDetailVo;
 import com.celerix.blog.core.domain.vo.CategoryVo;
@@ -15,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 文章分类表(Category)表服务实现类
@@ -89,6 +92,23 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         List<CategoryVo> categoryVoList = categoryConverter.toCategoryVoList(categoryList);
         return categoryVoList;
 
+    }
+
+    @Override
+    public boolean updateCategory(UpdateCategoryDto categoryDto) {
+        Category category = categoryConverter.toCategory(categoryDto);
+        return updateById(category);
+    }
+
+    @Override
+    public boolean addCategory(AddCategoryDto addCategoryDto) {
+        Category category = categoryConverter.toCategory(addCategoryDto);
+        return save(category);
+    }
+
+    @Override
+    public boolean deleteCategory(Set<Integer> categoryId) {
+        return removeByIds(categoryId);
     }
 
 

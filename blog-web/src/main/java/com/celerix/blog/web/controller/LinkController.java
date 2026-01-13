@@ -18,7 +18,7 @@ public class LinkController {
     @GetMapping("/linkList")
     @SystemLog(businessName = "分页查询友链列表")
     public ResponseResult<?> linkList(@RequestParam Integer pageNum, @RequestParam Integer pageSize) {
-        return ResponseResult.okResult(linkService.linkList(pageNum, pageSize));
+        return ResponseResult.okResult(linkService.list(pageNum, pageSize));
     }
 
     @PostMapping("/submit")

@@ -15,6 +15,7 @@
     </modules>
 
     <properties>
+        <io.springfox.swagger>2.9.2</io.springfox.swagger>
         <ip2region.verison>2.7.0</ip2region.verison>
         <yauaa.version>7.26.0</yauaa.version>
         <org.mapstruct.version>1.6.3</org.mapstruct.version>
@@ -31,6 +32,16 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>io.springfox</groupId>
+                <artifactId>springfox-swagger2</artifactId>
+                <version>${io.springfox.swagger}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.springfox</groupId>
+                <artifactId>springfox-swagger-ui</artifactId>
+                <version>${io.springfox.swagger}</version>
+            </dependency>
             <dependency>
                 <groupId>junit</groupId>
                 <artifactId>junit</artifactId>

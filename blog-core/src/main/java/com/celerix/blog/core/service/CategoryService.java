@@ -1,12 +1,16 @@
 package com.celerix.blog.core.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
+import com.celerix.blog.core.domain.ResponseResult;
+import com.celerix.blog.core.domain.dto.AddCategoryDto;
+import com.celerix.blog.core.domain.dto.UpdateCategoryDto;
 import com.celerix.blog.core.domain.entity.Category;
 import com.celerix.blog.core.domain.vo.CategoryDetailVo;
 import com.celerix.blog.core.domain.vo.CategoryVo;
 import com.celerix.blog.core.domain.vo.PageVo;
 
 import java.util.List;
+import java.util.Set;
 
 
 /**
@@ -26,5 +30,11 @@ public interface CategoryService extends IService<Category> {
     CategoryVo getCategoryVo(Long id);
 
     List<CategoryVo> getAllCategories();
+
+    boolean updateCategory(UpdateCategoryDto categoryDto);
+
+    boolean addCategory(AddCategoryDto addCategoryDto);
+
+    boolean deleteCategory(Set<Integer> categoryId);
 }
 

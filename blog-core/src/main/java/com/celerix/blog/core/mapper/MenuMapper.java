@@ -20,4 +20,6 @@ public interface MenuMapper extends BaseMapper<Menu> {
     Set<Menu> selectAllRouterMenu();
 
     Set<Menu> selectRouterMenuByUserId(Long userId);
+
+    List<Menu> selectAllMenus();
 }

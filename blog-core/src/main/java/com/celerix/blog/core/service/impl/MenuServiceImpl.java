@@ -11,10 +11,12 @@ import com.celerix.blog.core.domain.entity.Menu;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.exception.SystemException;
 import com.celerix.blog.core.mapper.MenuMapper;
+import com.celerix.blog.core.mapper.RoleMenuMapper;
 import com.celerix.blog.core.service.MenuService;
 import com.celerix.blog.core.utils.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.HashSet;
@@ -34,6 +36,8 @@ import java.util.stream.Collectors;
 public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements MenuService {
 
     private final MenuConverter menuConverter;
+    private final MenuMapper menuMapper;
+    private final RoleMenuMapper roleMenuMapper;
 
     @Override
     public Set<Menu> selectMenuList(String menuName, String status) {
@@ -48,12 +52,17 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean deleteMenu(Long menuId) {
         // 【面试考点】删除之前必须校验：是否存在子菜单？
         if (hasChild(menuId)) {
             // 如果有子菜单，抛出异常，阻止删除
             throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "存在子菜单不允许删除");
         }
+        // 2. 删除角色菜单关系记录
+        roleMenuMapper.deleteById(menuId);
+
+        // 3. 逻辑删除菜单
         return removeById(menuId);
     }
 

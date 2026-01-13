@@ -1,6 +1,11 @@
 package com.celerix.blog.core.constants;
 
 public class SystemConstants {
+    /**
+     * 角色权限：管理员
+     */
+    public static final String ROLE_ADMIN = "admin";
+
 
     /**
      * 文章状态：草稿
