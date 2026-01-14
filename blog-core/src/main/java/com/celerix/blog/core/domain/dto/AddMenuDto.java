@@ -1,6 +1,7 @@
 package com.celerix.blog.core.domain.dto;
 
 import com.celerix.blog.core.valid.MenuAddGroup;
+
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -10,7 +11,6 @@ import jakarta.validation.constraints.NotNull;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
-//@ApiModel(description = "新增菜单Dto")
 public class AddMenuDto {
 
     // 菜单名称

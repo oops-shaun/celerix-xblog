@@ -7,7 +7,6 @@ import lombok.NoArgsConstructor;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
-//@ApiModel(description = "标签Dto")
 public class TagListDto {
 
     //标签名

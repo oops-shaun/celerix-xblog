@@ -4,7 +4,7 @@ import lombok.Data;
 
 @Data
 public class ChangeUserStatusDto {
-    private Long id;
+    private Long userId;
 
     private String status;
 }

@@ -32,12 +32,8 @@ public class UpdateUserDto {
     @Pattern(regexp = "^$|0|1|2", message = "性别只能为 0（男） 1（女） 2（未知）")
     private String sex;
 
-    /** 头像可为空，后端自动补默认值 */
     private String avatar;
 
     /** 可选角色列表，可为空（表示不变），空列表表示清空角色 */
     private List<Long> roleIds;
-
-    /** 可选密码（为空/空字符串都不修改密码） */
-    private String password;
 }

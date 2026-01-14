@@ -12,10 +12,8 @@ import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.event.LoginEvent;
 import com.celerix.blog.core.exception.SystemException;
 import com.celerix.blog.core.service.AdminLoginService;
-import com.celerix.blog.core.utils.IpUtils;
-import com.celerix.blog.core.utils.JwtUtils;
-import com.celerix.blog.core.utils.RedisCache;
-import com.celerix.blog.core.utils.SecurityUtils;
+import com.celerix.blog.core.service.UserService;
+import com.celerix.blog.core.utils.*;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -28,6 +26,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -46,9 +45,10 @@ public class AdminLoginServiceImpl implements AdminLoginService {
     private final HttpServletRequest request;
     private final MenuServiceImpl menuService;
     private final RoleServiceImpl roleService;
+    private final UserService userService;
 
     @Override
-    public ResponseResult<?> login(AdminUserLoginDto adminUserLoginDto) {
+    public AdminUserLoginVo login(AdminUserLoginDto adminUserLoginDto) {
         // 登录日志：提前获取环境信息 (在主线程获取，因为异步线程拿不到 Request)
         String ip = IpUtils.getIpAddr(request);
         String ua = request.getHeader("User-Agent");
@@ -100,7 +100,7 @@ public class AdminLoginServiceImpl implements AdminLoginService {
 
                 // 重点：抛出自定义异常，而不是原始的 BadCredentialsException
                 // 这样 GlobalExceptionHandler 会捕获 SystemException 并直接返回我们的 errorMsg 给前端
-                throw new SystemException(AppHttpCodeEnum.LOGIN_ERROR);
+                throw new SystemException(AppHttpCodeEnum.LOGIN_ERROR,errorMsg);
             }
             // 继续抛出异常，让 GlobalExceptionHandler 处理报错信息给前端
             // 登录日志：【发布失败事件】
@@ -135,7 +135,16 @@ public class AdminLoginServiceImpl implements AdminLoginService {
 
         // 登录日志：【发布成功事件】
         eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.LOG_SUCCESS, SystemConstants.LOG_LOGIN_SUCCESS, ip, ua));
-        return ResponseResult.okResult(vo);
+
+        // 10. 记录登录IP
+        User user = loginUser.getUser();
+        user.setLoginIp(ip);  // 更新最后登录IP
+        user.setLoginDate(TimeUtils.getCurrentDate());  // 更新最后登录时间
+
+        // 保存到数据库
+        userService.updateById(user);  // 假设你有一个 userService 来更新用户数据
+
+        return vo;
     }
 
     @Override
@@ -156,7 +165,7 @@ public class AdminLoginServiceImpl implements AdminLoginService {
     }
 
     @Override
-    public AdminUserInfoVo gerUserInfo() {
+    public AdminUserInfoVo getUserPerms() {
         LoginUser loginUser = SecurityUtils.getLoginUser();
         Long userId = loginUser.getUser().getId();
         // 权限
@@ -172,7 +181,7 @@ public class AdminLoginServiceImpl implements AdminLoginService {
     }
 
     @Override
-    public RoutersVo gerUserRouters() {
+    public RoutersVo getUserRouters() {
     // 获取当前登录的用户
         Long userId = SecurityUtils.getUserId();
         // 查询menu 结果是tree的形式

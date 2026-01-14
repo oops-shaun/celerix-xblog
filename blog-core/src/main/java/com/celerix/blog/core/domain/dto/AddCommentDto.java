@@ -1,5 +1,6 @@
 package com.celerix.blog.core.domain.dto;
 
+
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -8,6 +9,7 @@ import lombok.NoArgsConstructor;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
+
 public class AddCommentDto {
 
     // 评论类型（0文章评论，1友链评论）

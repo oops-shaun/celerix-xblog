@@ -39,18 +39,20 @@ public class SecurityConfig {
                 .authorizeHttpRequests(request -> request
                         // 1. 登录接口允许匿名访问
                         .requestMatchers("/admin/login").permitAll()
-                        // 【修复点】：企业级做法是将公共只读接口放行
-                        // 允许匿名访问文章列表、文章详情等
-//                        .requestMatchers("/article/articleList", "/article/detail/**", "/article/hotArticleList", "/article/tagId", "/article/categoryId").permitAll()
-//                        .requestMatchers("/comment/rootArticleCommentList","/comment/rootLinkCommentList","/comment/childrenCommentList").permitAll()
-//                        .requestMatchers("/link/linkList").permitAll()
-//                        .requestMatchers("/tag/allTagNames").permitAll()
-//                        .requestMatchers("/category/allCategoryNames","/category/categoryList").permitAll()
+                        // 企业级做法是将公共只读接口放行
                         // 如果有 Swagger 文档，通常也在这里放行
-                        // .requestMatchers("/doc.html", "/webjars/**", "/swagger-resources/**", "/v3/api-docs/**").permitAll()
-                        // 2. 退出接口需要认证
-                        .requestMatchers("/admin/logout").authenticated()
-                        // 3. 其余所有请求都需要认证
+                        .requestMatchers(
+                                "/favicon.ico",
+                                "/swagger-ui.html",
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**",
+                                "/v3/api-docs.yaml",
+                                "/webjars/**",
+                                "/css/**",
+                                "/js/**",
+                                "/images/**"
+                        ).permitAll()
+                        // 其余所有请求都需要认证，包括退出登录
                         .anyRequest().authenticated()
                 )
                 // --- 新增：配置异常处理器 ---

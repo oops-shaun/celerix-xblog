@@ -1,9 +1,5 @@
 package com.celerix.blog.core.domain.dto;
 
-import com.baomidou.mybatisplus.annotation.FieldFill;
-import com.baomidou.mybatisplus.annotation.TableField;
-import com.baomidou.mybatisplus.annotation.TableName;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -19,7 +15,6 @@ import java.util.List;
  * @author celerix
  * @since 2025-11-21 22:34:12
  */
-@SuppressWarnings("serial")
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -36,7 +31,6 @@ public class AddUserDto {
 // 状态(0正常, 1停用)
     private String status;
 // 邮箱
-@Email(message = "邮箱格式不正确")
     private String email;
 // 手机号
     private String phonenumber;

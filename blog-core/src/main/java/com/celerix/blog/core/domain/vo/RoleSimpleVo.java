@@ -21,5 +21,4 @@ public class RoleSimpleVo {
 //角色名称
     private String roleName;
 
-
 }

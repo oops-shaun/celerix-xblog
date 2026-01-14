@@ -1,6 +1,5 @@
 package com.celerix.blog.core.domain.dto;
 
-import io.swagger.annotations.ApiModel;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -10,7 +9,6 @@ import java.util.List;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
-@ApiModel(description = "写博文dto")
 public class AddArticleDto {
 
     private Long id;

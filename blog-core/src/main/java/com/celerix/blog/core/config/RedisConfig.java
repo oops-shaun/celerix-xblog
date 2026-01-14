@@ -8,6 +8,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.jsontype.impl.LaissezFaireSubTypeValidator;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import io.lettuce.core.ClientOptions;
+import io.lettuce.core.SocketOptions;
+import org.springframework.boot.autoconfigure.data.redis.LettuceClientConfigurationBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -62,16 +64,14 @@ public class RedisConfig {
         return template;
     }
 
+    // 开启 TCP KeepAlive: 配置 Netty 的 Socket
     @Bean
-    public LettuceClientConfiguration lettuceClientConfiguration() {
-        return LettuceClientConfiguration.builder()
-                // 命令超时
-                .commandTimeout(Duration.ofSeconds(5))
-                // TCP Keepalive 避免空闲连接被断开
-                .clientOptions(ClientOptions.builder()
-                        .autoReconnect(true)
-                        .pingBeforeActivateConnection(true) // 激活前先PING
-                        .build())
-                .build();
+    public LettuceClientConfigurationBuilderCustomizer clientConfigurationBuilderCustomizer() {
+        return clientConfigurationBuilder -> clientConfigurationBuilder.clientOptions(
+                ClientOptions.builder()
+                        .socketOptions(SocketOptions.builder()
+                                .keepAlive(true) // 开启 TCP KeepAlive
+                                .build())
+                        .build());
     }
 }

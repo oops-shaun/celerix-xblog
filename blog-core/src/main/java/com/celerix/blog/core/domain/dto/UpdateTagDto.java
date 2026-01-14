@@ -8,7 +8,6 @@ import lombok.NoArgsConstructor;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
-//@ApiModel(description = "修改标签Dto")
 public class UpdateTagDto {
 
     private Long id;

@@ -24,9 +24,9 @@ public class UserController {
 
     @PutMapping("/userInfo")
     // 查询用户信息
-    @SystemLog(businessName = "更新用户信息")
+    @SystemLog(businessName = "前台-更新用户信息")
     public ResponseResult<?> updateUserInfo(@RequestBody UpdateUserInfoDto updateUserInfoDto) {
-        return userService.updateUserInfoDto(updateUserInfoDto)? ResponseResult.okResult():ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR);
+        return userService.updateUserInfo(updateUserInfoDto)? ResponseResult.okResult():ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR);
     }
 
 }

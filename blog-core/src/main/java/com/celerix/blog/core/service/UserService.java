@@ -8,7 +8,7 @@ import com.celerix.blog.core.domain.dto.UpdateUserInfoDto;
 import com.celerix.blog.core.domain.entity.User;
 import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.domain.vo.UserInfoVo;
-import com.celerix.blog.core.domain.vo.UserVo;
+import com.celerix.blog.core.domain.vo.UserDetailVo;
 
 import java.util.Set;
 
@@ -23,11 +23,11 @@ public interface UserService extends IService<User> {
 
     UserInfoVo userInfo();
 
-    boolean updateUserInfoDto(UpdateUserInfoDto updateUserInfoDto);
+    boolean updateUserInfo(UpdateUserInfoDto updateUserInfoDto);
 
-    PageVo list(Integer pageNum, Integer pageSize);
+    PageVo list(Integer pageNum, Integer pageSize, String userName, String status);
 
-    UserVo userDetail(Long userId);
+    UserDetailVo userDetail(Long userId);
 
     boolean addUser(AddUserDto addUserDto);
 
