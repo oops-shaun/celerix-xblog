@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.Date;
+import java.util.List;
 
 @Data
 @AllArgsConstructor
@@ -29,15 +30,18 @@ public class ArticleDetailVo {
     //所属分类名
     private String categoryName;
 
+    // 新增标签列表
+    private List<TagVo> tags;
 
     //缩略图
     private String thumbnail;
 
-
-    //访问量
-    private Long viewCount;
-
-
+    //置顶
+    private String isTop;
+    //评论
+    private String isComment;
+    //状态
+    private String status;
 
     private Date createTime;
 }

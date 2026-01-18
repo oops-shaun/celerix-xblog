@@ -20,6 +20,8 @@ import java.util.Set;
  */
 public interface ArticleService extends IService<Article> {
 
+    PageVo listAll(Integer pageNum, Integer pageSize, String title, String summary);
+
     PageVo articleList(Integer pageNum, Integer pageSize);
 
     ArticleDetailVo getArticleDetail(Long id);

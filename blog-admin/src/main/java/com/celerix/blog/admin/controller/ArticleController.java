@@ -27,11 +27,11 @@ public class ArticleController {
     @GetMapping("/list")
     public ResponseResult<?> list(
             @Parameter(description = "页号", required = true) @RequestParam Integer pageNum,
-            @Parameter(description = "每页大小", required = true) @RequestParam Integer pageSize
-//            @Parameter(description = "文章标题") @RequestParam(required = false) String title,
-//            @Parameter(description = "文章摘要") @RequestParam(required = false) String summary
+            @Parameter(description = "每页大小", required = true) @RequestParam Integer pageSize,
+            @Parameter(description = "文章标题") @RequestParam(required = false) String title,
+            @Parameter(description = "文章摘要") @RequestParam(required = false) String summary
     ) {
-        return ResponseResult.okResult(articleService.articleList(pageNum, pageSize));
+        return ResponseResult.okResult(articleService.listAll(pageNum, pageSize, title, summary));
     }
 
     @Operation(summary = "获取文章详情", description = "根据文章ID查询详情用于编辑回显")

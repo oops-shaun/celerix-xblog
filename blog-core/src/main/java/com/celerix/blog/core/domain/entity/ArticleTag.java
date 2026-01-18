@@ -2,6 +2,8 @@ package com.celerix.blog.core.domain.entity;
 
 
 import java.io.Serializable;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -18,6 +20,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 @AllArgsConstructor
 @NoArgsConstructor
 @TableName("blog_article_tag")
+@Schema(name = "文章标签实体表")
 public class ArticleTag  {
 // 文章ID
 

@@ -8,6 +8,7 @@ import java.util.Set;
 
 import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.TableField;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -27,6 +28,7 @@ import lombok.experimental.Accessors;
 @NoArgsConstructor
 @TableName("sys_menu")
 @Accessors(chain = true)
+@Schema(name = "菜单实体表")
 public class Menu  {
 // 菜单ID@TableId
     private Long id;

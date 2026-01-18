@@ -11,6 +11,7 @@ import com.celerix.blog.core.domain.entity.ArticleTag;
 import com.celerix.blog.core.domain.entity.Category;
 import com.celerix.blog.core.domain.vo.*;
 import com.celerix.blog.core.mapper.ArticleMapper;
+import com.celerix.blog.core.mapper.ArticleTagMapper;
 import com.celerix.blog.core.mapper.TagMapper;
 import com.celerix.blog.core.service.ArticleService;
 import com.celerix.blog.core.service.ArticleTagService;
@@ -20,6 +21,7 @@ import com.celerix.blog.core.utils.RedisCache;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
+import org.springframework.util.StringUtils;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -39,6 +41,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     private final TagService tagService;
     private final ArticleTagService articleTagService;
     private final RedisCache redisCache;
+    private final ArticleTagMapper articleTagMapper;
 
     @Override
     public PageVo articleListByTagId(Long tagId, Integer pageNum, Integer pageSize) {
@@ -184,6 +187,10 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         return hotArticleVos;
     }
 
+
+
+
+
     @Override
     public PageVo articleList(Integer pageNum, Integer pageSize) {
         // 1. 创建查询条件
@@ -276,12 +283,66 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     }
 
     @Override
+    public PageVo listAll(Integer pageNum, Integer pageSize, String title, String summary) {
+        // 1. 创建查询条件
+        LambdaQueryWrapper<Article> queryWrapper = new LambdaQueryWrapper<>();
+        // 仅查询正式发布的文章
+        queryWrapper
+                .like(StringUtils.hasText(title),Article::getTitle, title)
+                .like(StringUtils.hasText(summary),Article::getSummary, summary);
+        // 2. 创建分页对象
+        Page<Article> articlePage = new Page<>(pageNum, pageSize);
+        // 3. 执行分页查询
+        page(articlePage, queryWrapper);
+        List<Article> articles = articlePage.getRecords();
+        // ----------------- 【核心修改开始】 -----------------
+        // 基础判空：如果本页无数据，直接返回，避免后续无效的 I/O 操作
+        if (CollectionUtils.isEmpty(articles)) {
+            return new PageVo(Collections.emptyList(), 0L);
+        }
+
+        // 2. 提取 ID 集合，为批量查询做准备
+        List<Long> articleIds = articles.stream().map(Article::getId).collect(Collectors.toList());
+        Set<Long> categoryIds = articles.stream().map(Article::getCategoryId).collect(Collectors.toSet());
+
+        // 3. 【并发/并行优化点】批量获取关联数据
+        // 3.1 批量回填 Redis 实时浏览量
+        fillViewCountFromRedis(articles, articleIds);
+
+        // 3.2 批量获取分类映射 (Key: CategoryId, Value: CategoryName)
+        Map<Long, String> categoryMap = getCategoryNameMap(categoryIds);
+
+        // 3.3 批量获取标签映射 (Key: ArticleId, Value: List<TagVo>)
+        Map<Long, List<TagVo>> articleTagMap = tagService.getTagsMapByArticleIds(articleIds);
+
+        // 4. 内存聚合：将基础数据、分类信息、标签信息组装进 VO
+        List<ArticleListVo> articleListVos = articles.stream().map(article -> {
+            ArticleListVo vo = articleConverter.toListVo(article);
+
+            // 设置分类名称：从内存 Map 获取，复杂度 O(1)
+            vo.setCategoryName(categoryMap.getOrDefault(article.getCategoryId(), null));
+
+            // 设置标签列表：从内存 Map 获取，复杂度 O(1)
+            vo.setTags(articleTagMap.getOrDefault(article.getId(), Collections.emptyList()));
+
+            return vo;
+        }).collect(Collectors.toList());
+
+        return new PageVo(articleListVos, articlePage.getTotal());
+    }
+
+    @Override
     public ArticleDetailVo getArticleDetail(Long id) {
         // 1 查询文章信息
         Article article = getById(id);
+        List<Article> articles = new ArrayList<>();
+        articles.add(article);
 
-        // 2 查询文章分类
+        // 2 查询文章分类和标签
         CategoryVo category = categoryService.getCategoryVo(article.getCategoryId());
+        List<Long> articleIds = articles.stream().map(Article::getId).collect(Collectors.toList());
+        Map<Long, List<TagVo>> articleTagMap = tagService.getTagsMapByArticleIds(articleIds);
+
 
         // 3 浏览量 +1 (异步更新 Redis)
         redisCache.incrementCacheMapCount(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString(), 1);
@@ -294,6 +355,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
 
         // 4 转换 VO
         ArticleDetailVo articleDetailVo = articleConverter.toDetailVo(article);
+        articleDetailVo.setTags(articleTagMap.getOrDefault(article.getId(), Collections.emptyList()));
         articleDetailVo.setCategoryName(category.getName());
 
         return articleDetailVo;

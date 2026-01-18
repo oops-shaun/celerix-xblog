@@ -3,6 +3,8 @@ package com.celerix.blog.core.domain.entity;
 import java.util.Date;
 
 import java.io.Serializable;
+
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,6 +23,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 @AllArgsConstructor
 @NoArgsConstructor
 @TableName("sys_login_log")
+@Schema(name = "登录日志实体表")
 public class LoginLog  {
 // 访问ID
     @TableId

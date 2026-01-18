@@ -36,7 +36,8 @@ public class ArticleListVo {
     //访问量
     private Long viewCount;
 
-
+    //状态
+    private String status;
 
     private Date createTime;
 
