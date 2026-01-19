@@ -33,7 +33,7 @@ public class LinkController {
             @Parameter(description = "页号", required = true) @RequestParam Integer pageNum,
             @Parameter(description = "每页条数", required = true) @RequestParam Integer pageSize,
             @Parameter(description = "友链名称") @RequestParam(required = false) String name,
-            @Parameter(description = "状态 (0审核通过, 1审核未通过, 2未审核)") @RequestParam(required = false) String status
+            @Parameter(description = "状态 (0审核通过, 1审核未通过, 2待审核)") @RequestParam(required = false) String status
     ) {
         return ResponseResult.okResult(linkService.linkList(pageNum, pageSize, name, status));
     }

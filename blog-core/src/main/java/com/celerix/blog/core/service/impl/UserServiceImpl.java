@@ -24,6 +24,7 @@ import com.celerix.blog.core.mapper.UserRoleMapper;
 import com.celerix.blog.core.service.RoleService;
 import com.celerix.blog.core.service.UserRoleService;
 import com.celerix.blog.core.service.UserService;
+import com.celerix.blog.core.service.UserSessionService;
 import com.celerix.blog.core.utils.RedisCache;
 import com.celerix.blog.core.utils.SecurityUtils;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +61,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final UserRoleService userRoleService;
     private final RoleConverter roleConverter;
     private final RoleService roleService;
+    private final UserSessionService userSessionService;
 
     /**
      * 登录-获取用户信息
@@ -135,14 +137,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         int size = (pageSize == null || pageSize <= 0) ? 10 : pageSize;
 
         // 2. 构建分页对象
-        Page<User> page = new Page<>(current, size);
+        Page<User> userPage = new Page<>(current, size);
 
         // 3. 执行分页查询 (MyBatis-Plus 会自动执行 COUNT 和 SELECT)
         LambdaQueryWrapper<User> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper
-                .like(StringUtils.hasText(userName),User::getNickName, userName)
-                .like(StringUtils.hasText(status),User::getStatus, status);
-        Page<User> userPage = page(page, queryWrapper);
+                .like(StringUtils.hasText(userName),User::getUserName, userName)
+                .eq(StringUtils.hasText(status),User::getStatus, status);
+        page(userPage, queryWrapper);
 
         // 4. 获取结果
         List<User> records = userPage.getRecords();
@@ -327,7 +329,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
         // 6. 只有涉及状态禁用或权限变更时，才执行清理
         if (needKickout) {
-            clearUserSessions(user.getId());
+            userSessionService.clearUserSessions(user.getId());
         }
 
         // 如果 needKickout 为 false (例如只改了昵称/头像/手机号)，
@@ -363,7 +365,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (success) {
             for (Long uid : userIds) {
                 // 直接复用封装好的方法，它会自动处理 Admin/Blog 双端 Key 和事务同步
-                clearUserSessions(uid);
+                userSessionService.clearUserSessions(uid);
             }
         }
         return success;
@@ -385,38 +387,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
 
         // 2. 数据库更新
-        // 使用 LambdaUpdateWrapper 确保只更新 status 字段
-        boolean success = lambdaUpdate()
-                .eq(User::getId, changeUserStatusDto.getUserId())
-                .set(User::getStatus, changeUserStatusDto.getStatus())
-                .update();
+        User user = new User();
+        user.setId(changeUserStatusDto.getUserId());
+        user.setStatus(changeUserStatusDto.getStatus());
+
+        // updateById 会触发自动填充，更新 update_time 和 update_by
+        // MyBatis Plus 默认策略是忽略 null 字段，所以这里只会更新 status 和审计字段
+        boolean success = updateById(user);
 
         // 3. 如果操作是"禁用"，必须立即踢人下线
         if (success && SystemConstants.STATUS_DISABLE.equals(changeUserStatusDto.getStatus())) {
             // 清除双端登录 Token
-            clearUserSessions(changeUserStatusDto.getUserId());
+            userSessionService.clearUserSessions(changeUserStatusDto.getUserId());
         }
         return success;
     }
-    /**
-     * 辅助方法：利用事务同步机制，安全清理双端缓存
-     */
-    private void clearUserSessions(Long userId) {
-        List<String> keysToDelete = Arrays.asList(
-                SystemConstants.REDIS_ADMIN_LOGIN_KEY + userId,
-                SystemConstants.REDIS_BLOG_LOGIN_KEY + userId
-        );
-
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    redisCache.deleteObject(keysToDelete);
-                }
-            });
-        } else {
-            redisCache.deleteObject(keysToDelete);
-        }
-    }
-
 }

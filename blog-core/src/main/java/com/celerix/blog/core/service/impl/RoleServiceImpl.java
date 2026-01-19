@@ -18,15 +18,15 @@ import com.celerix.blog.core.mapper.RoleMenuMapper;
 import com.celerix.blog.core.mapper.UserRoleMapper;
 import com.celerix.blog.core.service.RoleMenuService;
 import com.celerix.blog.core.service.RoleService;
+import com.celerix.blog.core.service.UserService;
+import com.celerix.blog.core.service.UserSessionService;
 import com.celerix.blog.core.utils.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 /**
  * 角色表(Role)表服务实现类
@@ -43,6 +43,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     private final RoleMapper roleMapper;
     private final RoleMenuMapper roleMenuMapper;
     private final RoleMenuService roleMenuService;
+    private final UserSessionService userSessionService;
 
     @Override
     public Set<String> selectRoleKeyByUserId(Long id) {
@@ -57,8 +58,11 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     @Override
-    public PageVo list(Integer pageNum, Integer pageSize) {
+    public PageVo list(Integer pageNum, Integer pageSize, String name, String status) {
         LambdaQueryWrapper<Role> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper
+                .like(StringUtils.hasText(name),Role::getRoleName,name)
+                .eq(StringUtils.hasText(status),Role::getStatus,status);
 
         Page<Role> page = new Page<>(pageNum, pageSize);
         page(page, queryWrapper);
@@ -197,8 +201,36 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean changeRoleStatus(ChangeRoleStatusDto changeRoleStatusDto) {
-        Role role = roleConverter.toRole(changeRoleStatusDto);
-        return updateById(role);
+        Long roleId = changeRoleStatusDto.getId();
+
+        // 1. 安全校验：不允许操作超级管理员角色
+        if (SystemConstants.ADMIN_ID.equals(roleId)) {
+            throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "不允许禁用超级管理员角色");
+        }
+
+        // 2. 更新角色状态 (先落库)
+        Role role = new Role();
+        role.setId(roleId);
+        role.setStatus(changeRoleStatusDto.getStatus());
+        // 使用 updateById 只更新不为 null 的字段
+        boolean updateSuccess = updateById(role);
+
+        // 3. 关联影响处理：如果是"禁用"操作，必须踢出所有拥有该角色的用户
+        if (updateSuccess && SystemConstants.STATUS_DISABLE.equals(changeRoleStatusDto.getStatus())) {
+            // 3.1 查询该角色关联的所有用户ID
+            // 需要在 UserRoleMapper 中实现 selectUserIdsByRoleId
+            List<Long> userIds = userRoleMapper.selectUserIdsByRoleId(roleId);
+
+            // 3.2 批量踢人下线
+            if (userIds != null && !userIds.isEmpty()) {
+                // 使用 forEach 遍历调用 userService 的单人清理方法
+                // 这样做的好处是复用了 clearUserSessions 里的事务同步逻辑
+                userIds.forEach(userSessionService::clearUserSessions);
+            }
+        }
+
+        return updateSuccess;
     }
 }

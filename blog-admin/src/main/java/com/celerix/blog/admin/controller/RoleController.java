@@ -31,9 +31,11 @@ public class RoleController {
     @GetMapping("/list")
     public ResponseResult<?> list(
             @Parameter(description = "页号", required = true) @RequestParam Integer pageNum,
-            @Parameter(description = "每页条数", required = true) @RequestParam Integer pageSize
+            @Parameter(description = "每页条数", required = true) @RequestParam Integer pageSize,
+            @Parameter(description = "角色名（模糊查询）") @RequestParam(required = false) String name,
+            @Parameter(description = "分类状态：0正常 1禁用") @RequestParam(required = false) String status
     ) {
-        return ResponseResult.okResult(roleService.list(pageNum, pageSize));
+        return ResponseResult.okResult(roleService.list(pageNum, pageSize, name, status));
     }
 
     @Operation(

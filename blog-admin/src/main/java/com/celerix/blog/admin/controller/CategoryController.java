@@ -28,9 +28,11 @@ public class CategoryController {
     @GetMapping("/list")
     public ResponseResult<?> categoryList(
             @Parameter(description = "页号", required = true) @RequestParam Integer pageNum,
-            @Parameter(description = "每页条数", required = true) @RequestParam Integer pageSize
+            @Parameter(description = "每页条数", required = true) @RequestParam Integer pageSize,
+            @Parameter(description = "分类名（模糊查询）") @RequestParam(required = false) String name,
+            @Parameter(description = "分类状态：0正常 1禁用") @RequestParam(required = false) String status
     ) {
-        return ResponseResult.okResult(categoryService.getCategoryList(pageNum, pageSize));
+        return ResponseResult.okResult(categoryService.list(pageNum, pageSize, name, status));
     }
 
     @Operation(summary = "查询所有分类", description = "用于文章发布页面的下拉框展示")

@@ -19,7 +19,7 @@ import java.util.Set;
 public interface RoleService extends IService<Role> {
     Set<String> selectRoleKeyByUserId(Long id);
 
-    PageVo list(Integer pageNum, Integer pageSize);
+    PageVo list(Integer pageNum, Integer pageSize, String name, String status);
 
     RoleVo roleDetail(Integer roleId);
 

@@ -15,6 +15,7 @@ import com.celerix.blog.core.mapper.CategoryMapper;
 import com.celerix.blog.core.service.CategoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
 import java.util.List;
 import java.util.Set;
@@ -45,7 +46,27 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         return categoryDetailVoList;
     }
 
-    // 分页查询分类列表
+    // 后台模块
+    @Override
+    public PageVo list(Integer pageNum, Integer pageSize, String name, String status) {
+        // 查询正式发布文章的分类ID
+        LambdaQueryWrapper<Category> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper
+                .like(StringUtils.hasText(name),Category::getName, name)
+                .like(StringUtils.hasText(status),Category::getStatus, status);
+
+        // 执行分页查询
+        Page<Category> page = new Page<>(pageNum, pageSize);
+        page(page, queryWrapper);
+        List<Category> categories = page.getRecords();
+        long total = page.getTotal();
+
+        List<CategoryDetailVo> categoryDetailVoList = categoryConverter.toCategoryDetailVoList(categories);
+        PageVo pageVo = new PageVo(categoryDetailVoList, total);
+        return pageVo;
+    }
+
+    // 前台模块：分页查询分类列表
     @Override
     public PageVo getCategoryList(Integer pageNum, Integer pageSize) {
         // 查询正式发布文章的分类ID

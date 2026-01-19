@@ -18,4 +18,6 @@ public interface UserRoleMapper extends BaseMapper<UserRole> {
     List<Long> selectUsedRoleIds(Set<Long> roleIds);
 
     List<Long> selectRoleIdsByUserId(Long userId);
+
+    List<Long> selectUserIdsByRoleId(Long roleId);
 }

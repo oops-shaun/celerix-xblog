@@ -46,6 +46,7 @@ public class GlobalExceptionHandler {
         String msg = bindingResult.getFieldError() != null
                 ? bindingResult.getFieldError().getDefaultMessage()
                 : "参数校验失败";
+        log.error("参数校验失败：{}", msg);
         return ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR, msg);
     }
 

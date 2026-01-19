@@ -21,6 +21,8 @@ import java.util.Set;
  */
 public interface CategoryService extends IService<Category> {
 
+    PageVo list(Integer pageNum, Integer pageSize, String name, String status);
+
     List<CategoryDetailVo> getCategoryList();
 
     PageVo getCategoryList(Integer pageNum, Integer pageSize);

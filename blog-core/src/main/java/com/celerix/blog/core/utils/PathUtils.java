@@ -5,28 +5,33 @@ import java.util.Date;
 import java.util.UUID;
 
 public class PathUtils {
+    /**
+     * 获取文件后缀名
+     */
+    public static String getExtension(String fileName) {
+        if (fileName == null || fileName.lastIndexOf(".") == -1) {
+            return "";
+        }
+        return fileName.substring(fileName.lastIndexOf("."));
+    }
 
-    public static String generateFilePath(String fileName){
-        //根据日期生成路径   2022/1/15/
+    public static String generateUuidFileName() {
+        return UUID.randomUUID().toString().replaceAll("-", "");
+    }
+
+    public static String generateCommonPath(String fileName) {
         SimpleDateFormat sdf = new SimpleDateFormat("yyyy/MM/dd/");
         String datePath = sdf.format(new Date());
-        //uuid作为文件名
-        String uuid = UUID.randomUUID().toString().replaceAll("-", "");
-        //后缀和文件后缀一致
-        int index = fileName.lastIndexOf(".");
-        // test.jpg -> .jpg
-        String fileType = fileName.substring(index);
-        return new StringBuilder().append(datePath).append(uuid).append(fileType).toString();
+        return datePath + generateUuidFileName() + getExtension(fileName);
     }
-    public static String generateFilePathForAvatar(String fileName){
-        // 根据用户名生成路径
+
+    public static String generateAvatarPath(String fileName) {
+        // 假设 SecurityUtils 能获取当前用户名
         String username = SecurityUtils.getLoginUser().getUsername();
-        //uuid作为文件名
-        String uuid = UUID.randomUUID().toString().replaceAll("-", "");
-        //后缀和文件后缀一致
-        int index = fileName.lastIndexOf(".");
-        // test.jpg -> .jpg
-        String fileType = fileName.substring(index);
-        return new StringBuilder().append("avatar/").append(username).append("/").append(uuid).append(fileType).toString();
+        return "avatar/" + username + "/" + generateUuidFileName() + getExtension(fileName);
+    }
+
+    public static String generateThumbnailPath(String fileName, Long articleId) {
+        return "thumbnail/" + articleId + "/" + generateUuidFileName() + getExtension(fileName);
     }
 }

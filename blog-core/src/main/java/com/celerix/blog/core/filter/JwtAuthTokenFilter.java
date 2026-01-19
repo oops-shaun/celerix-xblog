@@ -53,7 +53,7 @@ public abstract class JwtAuthTokenFilter extends OncePerRequestFilter {
             return;
         }
 
-        // 【核心差异点】调用抽象方法获取 Redis Key
+        // 调用抽象方法获取 Redis Key
         String redisKey = getRedisKey(userId);
 
         LoginUser loginUser = redisCache.getCacheObject(redisKey);

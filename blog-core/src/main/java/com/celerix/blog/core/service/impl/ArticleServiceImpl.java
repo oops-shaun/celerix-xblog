@@ -187,10 +187,12 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         return hotArticleVos;
     }
 
-
-
-
-
+    /**
+     * 前台模块：用于分页查询文章列表
+     * @param pageNum
+     * @param pageSize
+     * @return PageVo
+     */
     @Override
     public PageVo articleList(Integer pageNum, Integer pageSize) {
         // 1. 创建查询条件
@@ -202,27 +204,26 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         // 3. 执行分页查询
         page(articlePage, queryWrapper);
         List<Article> articles = articlePage.getRecords();
-        // ----------------- 【核心修改开始】 -----------------
-        // 基础判空：如果本页无数据，直接返回，避免后续无效的 I/O 操作
+        // 如果本页无数据，直接返回，避免后续无效的 I/O 操作
         if (CollectionUtils.isEmpty(articles)) {
             return new PageVo(Collections.emptyList(), 0L);
         }
 
-        // 2. 提取 ID 集合，为批量查询做准备
+        // 提取 ID 集合，为批量查询做准备
         List<Long> articleIds = articles.stream().map(Article::getId).collect(Collectors.toList());
         Set<Long> categoryIds = articles.stream().map(Article::getCategoryId).collect(Collectors.toSet());
 
-        // 3. 【并发/并行优化点】批量获取关联数据
-        // 3.1 批量回填 Redis 实时浏览量
+        // 【并发/并行优化点】批量获取关联数据
+        // 批量回填 Redis 实时浏览量
         fillViewCountFromRedis(articles, articleIds);
 
-        // 3.2 批量获取分类映射 (Key: CategoryId, Value: CategoryName)
+        // 批量获取分类映射 (Key: CategoryId, Value: CategoryName)
         Map<Long, String> categoryMap = getCategoryNameMap(categoryIds);
 
-        // 3.3 批量获取标签映射 (Key: ArticleId, Value: List<TagVo>)
+        // 批量获取标签映射 (Key: ArticleId, Value: List<TagVo>)
         Map<Long, List<TagVo>> articleTagMap = tagService.getTagsMapByArticleIds(articleIds);
 
-        // 4. 内存聚合：将基础数据、分类信息、标签信息组装进 VO
+        // 内存聚合：将基础数据、分类信息、标签信息组装进 VO
         List<ArticleListVo> articleListVos = articles.stream().map(article -> {
             ArticleListVo vo = articleConverter.toListVo(article);
 
@@ -236,10 +237,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         }).collect(Collectors.toList());
 
         return new PageVo(articleListVos, articlePage.getTotal());
-
-        // ----------------- 【核心修改结束】 -----------------
     }
-
     /**
      * 辅助方法：批量从 Redis 获取并回填浏览量
      */
@@ -270,7 +268,6 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
             log.error("Redis 浏览量回填异常", e);
         }
     }
-
     /**
      * 辅助方法：批量获取分类 ID 与名称的映射
      */
@@ -282,11 +279,19 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
                 .collect(Collectors.toMap(Category::getId, Category::getName, (v1, v2) -> v1));
     }
 
+    /**
+     * 后台模块：分页查询文章列表（模糊查询）
+     * @param pageNum
+     * @param pageSize
+     * @param title
+     * @param summary
+     * @return PageVo
+     */
     @Override
     public PageVo listAll(Integer pageNum, Integer pageSize, String title, String summary) {
         // 1. 创建查询条件
         LambdaQueryWrapper<Article> queryWrapper = new LambdaQueryWrapper<>();
-        // 仅查询正式发布的文章
+        // 仅在查询关键字不为空的时候做模糊查询
         queryWrapper
                 .like(StringUtils.hasText(title),Article::getTitle, title)
                 .like(StringUtils.hasText(summary),Article::getSummary, summary);
@@ -295,8 +300,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         // 3. 执行分页查询
         page(articlePage, queryWrapper);
         List<Article> articles = articlePage.getRecords();
-        // ----------------- 【核心修改开始】 -----------------
-        // 基础判空：如果本页无数据，直接返回，避免后续无效的 I/O 操作
+        // 1. 如果本页无数据，直接返回，避免后续无效的 I/O 操作
         if (CollectionUtils.isEmpty(articles)) {
             return new PageVo(Collections.emptyList(), 0L);
         }

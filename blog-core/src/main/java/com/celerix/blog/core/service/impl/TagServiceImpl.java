@@ -73,12 +73,13 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
         return tagVoList;
 
     }
-
     @Override
     public PageVo pageTagList(Integer pageNum, Integer pageSize, TagListDto tagListDto) {
         LambdaQueryWrapper<Tag> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(StringUtils.hasText(tagListDto.getName()),Tag::getName, tagListDto.getName());
-        queryWrapper.eq(StringUtils.hasText(tagListDto.getRemark()),Tag::getRemark, tagListDto.getRemark());
+        // 模糊查询
+        queryWrapper
+                .like(StringUtils.hasText(tagListDto.getName()),Tag::getName, tagListDto.getName())
+                .like(StringUtils.hasText(tagListDto.getRemark()),Tag::getRemark, tagListDto.getRemark());
 
         // 分页查询
         Page<Tag> page = new Page<>(pageNum, pageSize);

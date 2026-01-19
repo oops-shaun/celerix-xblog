@@ -36,5 +36,6 @@ public interface UserService extends IService<User> {
     boolean deleteUser(Set<Long> userIds);
 
     boolean changeUserStatus(ChangeUserStatusDto changeUserStatusDto);
+
 }
 
