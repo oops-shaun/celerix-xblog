@@ -40,6 +40,8 @@ public class ArticleDetailVo {
     private String isTop;
     //评论
     private String isComment;
+    //访问量
+    private Long viewCount;
     //状态
     private String status;
 

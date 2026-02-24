@@ -46,9 +46,9 @@ public class OSSUploadServiceImpl implements OSSUploadService {
     }
 
     @Override
-    public String uploadArticleThumbnail(MultipartFile thumbnail, Long articleId) {
+    public String uploadArticleThumbnail(MultipartFile thumbnail) {
         // 调用通用模版方法，使用 Lambda 适配不同的参数
-        return executeUpload(thumbnail, (originalFilename) -> PathUtils.generateThumbnailPath(originalFilename, articleId));
+        return executeUpload(thumbnail, (originalFilename) -> PathUtils.generateThumbnailPath(originalFilename));
     }
 
     /**

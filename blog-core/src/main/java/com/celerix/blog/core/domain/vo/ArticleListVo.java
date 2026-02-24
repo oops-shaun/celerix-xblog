@@ -22,6 +22,8 @@ public class ArticleListVo {
     //文章摘要
     private String summary;
 
+    //所属分类Id
+    private Long categoryId;
 
     //所属分类名
     private String categoryName;

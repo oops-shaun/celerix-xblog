@@ -25,7 +25,7 @@ public class UploadController {
 
     @PostMapping("/article/thumbnail")
     @SystemLog(businessName = "上传文章缩略图")
-    public ResponseResult<?> uploadArticleThumbnail( @RequestParam("thumbnail") MultipartFile thumbnail, @RequestParam("articleId") Long articleId) {
-        return ResponseResult.okResult(ossUploadService.uploadArticleThumbnail(thumbnail, articleId));
+    public ResponseResult<?> uploadArticleThumbnail( @RequestParam("thumbnail") MultipartFile thumbnail) {
+        return ResponseResult.okResult(ossUploadService.uploadArticleThumbnail(thumbnail));
     }
 }

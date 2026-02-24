@@ -31,7 +31,7 @@ public class PathUtils {
         return "avatar/" + username + "/" + generateUuidFileName() + getExtension(fileName);
     }
 
-    public static String generateThumbnailPath(String fileName, Long articleId) {
-        return "thumbnail/" + articleId + "/" + generateUuidFileName() + getExtension(fileName);
+    public static String generateThumbnailPath(String fileName) {
+        return "thumbnail" + "/" + generateUuidFileName() + getExtension(fileName);
     }
 }

@@ -6,5 +6,5 @@ public interface OSSUploadService {
     // 更新头像
     String uploadAvatar(MultipartFile avatar);
 
-    String uploadArticleThumbnail(MultipartFile thumbnail, Long articleId);
+    String uploadArticleThumbnail(MultipartFile thumbnail);
 }
