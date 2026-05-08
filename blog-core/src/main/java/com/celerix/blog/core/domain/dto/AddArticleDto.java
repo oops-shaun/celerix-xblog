@@ -1,9 +1,10 @@
 package com.celerix.blog.core.domain.dto;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
 import java.util.List;
 
 @Data
@@ -14,10 +15,12 @@ public class AddArticleDto {
     private Long id;
 
     //标题
+    @NotBlank(message = "文章标题不能为空，为本次人生体验命个名吧~")
     private String title;
 
 
     //文章内容
+    @NotBlank(message = "既然到这儿了，写点什么再发布吧~")
     private String content;
 
 
@@ -26,6 +29,7 @@ public class AddArticleDto {
 
 
     //所属分类id
+    @NotNull(message = "请选择文章分类，记得给本文章找个好去处~")
     private Long categoryId;
 
 

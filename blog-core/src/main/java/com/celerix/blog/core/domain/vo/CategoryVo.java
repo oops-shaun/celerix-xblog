@@ -15,4 +15,6 @@ public class CategoryVo {
 
     private String description;
 
+    private Long articleCount;
+
 }

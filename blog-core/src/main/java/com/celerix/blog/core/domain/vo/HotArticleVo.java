@@ -14,6 +14,8 @@ public class HotArticleVo {
     private Long id;
     // 标题
     private String title;
+    //缩略图
+    private String thumbnail;
     // 浏览量
     private Long viewCount;
     // 创建时间

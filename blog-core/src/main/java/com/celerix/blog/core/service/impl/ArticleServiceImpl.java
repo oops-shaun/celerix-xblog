@@ -9,9 +9,11 @@ import com.celerix.blog.core.domain.dto.AddArticleDto;
 import com.celerix.blog.core.domain.entity.Article;
 import com.celerix.blog.core.domain.entity.ArticleTag;
 import com.celerix.blog.core.domain.entity.Category;
+import com.celerix.blog.core.domain.entity.Comment;
 import com.celerix.blog.core.domain.vo.*;
 import com.celerix.blog.core.mapper.ArticleMapper;
 import com.celerix.blog.core.mapper.ArticleTagMapper;
+import com.celerix.blog.core.mapper.CommentMapper;
 import com.celerix.blog.core.service.ArticleService;
 import com.celerix.blog.core.service.ArticleTagService;
 import com.celerix.blog.core.service.CategoryService;
@@ -24,6 +26,7 @@ import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
 /**
@@ -43,6 +46,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     private final ArticleTagService articleTagService;
     private final RedisCache redisCache;
     private final ArticleTagMapper articleTagMapper;
+    private final CommentMapper commentMapper;
 
     @Override
     public PageVo articleListByTagId(Long tagId, Integer pageNum, Integer pageSize) {
@@ -107,20 +111,35 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         queryWrapper.eq(Article::getDelFlag, SystemConstants.NOT_DELETED);
         queryWrapper.eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL);
         queryWrapper.eq(Article::getCategoryId, categoryId);
+        queryWrapper.orderByDesc(Article::getCreateTime);
 
         Page<Article> articlePage = new Page<>(pageNum, pageSize);
-        page(articlePage, queryWrapper);
+        page(articlePage,queryWrapper);
+        List<Article> articles = articlePage.getRecords();
 
-        Long total = articlePage.getTotal();
-        List<Article> articleList = articlePage.getRecords();
-
-        if (!CollectionUtils.isEmpty(articleList)) {
-            List<Long> articleIds = articleList.stream().map(Article::getId).collect(Collectors.toList());
-            fillViewCountFromRedis(articleList, articleIds);
+        // 1. 如果为空直接返回
+        if (CollectionUtils.isEmpty(articles)) {
+            return new PageVo(Collections.emptyList(), 0L);
         }
 
-        List<ArticleListVo> articleListVos = articleConverter.toListVos(articleList);
-        return new PageVo(articleListVos, total);
+        // 2. 提取数据准备批量查询
+        List<Long> articleIds = articles.stream().map(Article::getId).collect(Collectors.toList());
+        Set<Long> categoryIds = articles.stream().map(Article::getCategoryId).collect(Collectors.toSet());
+
+        // 3. 关联数据获取 (复用你已有的辅助方法)
+        fillViewCountFromRedis(articles, articleIds); // 回填实时浏览量
+        Map<Long, String> categoryMap = getCategoryNameMap(categoryIds); // 分类名称
+        Map<Long, List<TagVo>> articleTagMap = tagService.getTagsMapByArticleIds(articleIds); // 标签列表
+
+        // 4. 组装 VO
+        List<ArticleListVo> articleListVos = articles.stream().map(article -> {
+            ArticleListVo vo = articleConverter.toListVo(article);
+            vo.setCategoryName(categoryMap.getOrDefault(article.getCategoryId(), null));
+            vo.setTags(articleTagMap.getOrDefault(article.getId(), Collections.emptyList()));
+            return vo;
+        }).collect(Collectors.toList());
+
+        return new PageVo(articleListVos, articlePage.getTotal());
     }
 
     @Override
@@ -159,7 +178,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
             queryWrapper.eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL);
             queryWrapper.orderByDesc(Article::getViewCount);
 
-            Page<Article> page = new Page<>(1, 10);
+            Page<Article> page = new Page<>(1, 5);
             page(page, queryWrapper);
             List<Article> articles = page.getRecords();
 
@@ -196,8 +215,11 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     @Override
     public PageVo articleList(Integer pageNum, Integer pageSize) {
         LambdaQueryWrapper<Article> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL);
-
+        // 仅查询正式发布的文章
+        queryWrapper
+                .eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL)
+                .orderByDesc(Article::getCreateTime);
+        // 2. 创建分页对象
         Page<Article> articlePage = new Page<>(pageNum, pageSize);
         page(articlePage, queryWrapper);
         List<Article> articles = articlePage.getRecords();
@@ -305,49 +327,114 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         return new PageVo(articleListVos, articlePage.getTotal());
     }
 
+    /**
+     * 【企业级高并发重构】获取文章详情
+     * @param id 文章ID
+     * @return ArticleDetailVo
+     */
     @Override
     public ArticleDetailVo getArticleDetail(Long id) {
-        // 1 查询文章信息
+        // 1. 查询主文章信息（这是前提，必须先拿到）
         Article article = getById(id);
-        if (article == null) {
-            throw new RuntimeException("文章不存在");
+
+        if (article == null || article.getStatus().equals(SystemConstants.ARTICLE_STATUS_DRAFT)) {
+            throw new RuntimeException("文章不存在或未发布");
         }
 
-        List<Article> articles = new ArrayList<>();
-        articles.add(article);
+        // ================= 企业级并行优化起步 =================
+        // 利用 CompletableFuture 将互相不依赖的 I/O 操作放进线程池并行执行
 
-        // 2 查询文章分类和标签
-        CategoryVo category = categoryService.getCategoryVo(article.getCategoryId());
-        List<Long> articleIds = articles.stream().map(Article::getId).collect(Collectors.toList());
-        Map<Long, List<TagVo>> articleTagMap = tagService.getTagsMapByArticleIds(articleIds);
+        // 2.1 异步查询：分类信息
+        CompletableFuture<CategoryVo> categoryFuture = CompletableFuture.supplyAsync(() ->
+                categoryService.getCategoryVo(article.getCategoryId())
+        );
 
-        // ------------------ 【核心修复：缓存旁路模式与兜底同步】 ------------------
-        String redisKey = SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY;
-        String hashKey = id.toString();
+        // 2.2 异步查询：标签信息
+        CompletableFuture<List<TagVo>> tagsFuture = CompletableFuture.supplyAsync(() -> {
+            List<Long> articleIds = Collections.singletonList(id);
+            return tagService.getTagsMapByArticleIds(articleIds).getOrDefault(id, Collections.emptyList());
+        });
 
-        // 3.1 探空：获取 Redis 浏览量
-        Integer viewCount = redisCache.getCacheMapValue(redisKey, hashKey);
+        // 2.3 异步查询：评论总数 (仅统计当前文章下的文章评论 type = '0')
+        CompletableFuture<Long> commentCountFuture = CompletableFuture.supplyAsync(() -> {
+            LambdaQueryWrapper<Comment> commentWrapper = new LambdaQueryWrapper<>();
+            commentWrapper.eq(Comment::getArticleId, id)
+                    .eq(Comment::getType, "0"); // 0 代表文章评论
+            return commentMapper.selectCount(commentWrapper);
+        });
 
-        if (viewCount == null) {
-            // 3.2 兜底与预热：如果 Redis 丢失（新文章未初始化或被淘汰），从 DB 获取并写回 Redis
-            viewCount = article.getViewCount() != null ? article.getViewCount().intValue() : 0;
-            redisCache.setCacheMapValue(redisKey, hashKey, viewCount);
-        }
+        // 2.4 异步查询：上一篇文章 (ID < 当前ID 的第一条)
+        CompletableFuture<Article> prevArticleFuture = CompletableFuture.supplyAsync(() -> {
+            LambdaQueryWrapper<Article> prevWrapper = new LambdaQueryWrapper<>();
+            prevWrapper.lt(Article::getId, id)
+                    .eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL)
+                    .eq(Article::getDelFlag, SystemConstants.NOT_DELETED)
+                    .orderByDesc(Article::getId)
+                    .last("LIMIT 1"); // SQL级别限制取1条
+            return getOne(prevWrapper, false);
+        });
 
-        // 3.3 并发自增：执行原子 +1
-        redisCache.incrementCacheMapCount(redisKey, hashKey, 1);
+        // 2.5 异步查询：下一篇文章 (ID > 当前ID 的第一条)
+        CompletableFuture<Article> nextArticleFuture = CompletableFuture.supplyAsync(() -> {
+            LambdaQueryWrapper<Article> nextWrapper = new LambdaQueryWrapper<>();
+            nextWrapper.gt(Article::getId, id)
+                    .eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL)
+                    .eq(Article::getDelFlag, SystemConstants.NOT_DELETED)
+                    .orderByAsc(Article::getId)
+                    .last("LIMIT 1"); // SQL级别限制取1条
+            return getOne(nextWrapper, false);
+        });
 
-        // 3.4 内存同步：保证本次请求返回的数据是 +1 后的最新值
-        article.setViewCount(viewCount.longValue() + 1);
-        // ----------------------------------------------------------------------
+        // 3. 异步操作：Redis 浏览量 +1 (Fire-and-forget，不需要阻塞等待它完成)
+        CompletableFuture.runAsync(() ->
+                redisCache.incrementCacheMapCount(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString(), 1)
+        ).exceptionally(e -> {
+            log.error("Redis 增加文章浏览量异常，articleId: {}");
+            return null;
+        });
 
-        // 4 转换 VO
+        // 4. 主线程阻塞：等待所有查询数据的并行任务全部完成
+        CompletableFuture.allOf(categoryFuture, tagsFuture, commentCountFuture, prevArticleFuture, nextArticleFuture).join();
+        // ================= 并行优化结束 =================
+
+        // 5. 组装 VO (此时所有 Future 都能瞬间 get() 到结果)
         ArticleDetailVo articleDetailVo = articleConverter.toDetailVo(article);
-        articleDetailVo.setTags(articleTagMap.getOrDefault(article.getId(), Collections.emptyList()));
-        if (category != null) {
-            articleDetailVo.setCategoryName(category.getName());
+
+        CategoryVo category = categoryFuture.join();
+        articleDetailVo.setCategoryName(category != null ? category.getName() : null);
+        articleDetailVo.setTags(tagsFuture.join());
+        articleDetailVo.setCommentCount(commentCountFuture.join());
+
+        // 5.1 组装上一篇
+        Article prev = prevArticleFuture.join();
+        if (prev != null) {
+            articleDetailVo.setPrevArticle(convertToNavArticleVo(prev));
+        }
+
+        // 5.2 组装下一篇
+        Article next = nextArticleFuture.join();
+        if (next != null) {
+            articleDetailVo.setNextArticle(convertToNavArticleVo(next));
+        }
+
+        // 6. 从 Redis 中获取最新的浏览量数据
+        Integer viewCount = redisCache.getCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString());
+        if (viewCount != null) {
+            articleDetailVo.setViewCount(viewCount.longValue());
         }
 
         return articleDetailVo;
     }
+    /**
+     * 辅助方法：将 Article 转换为上下篇导航专用的轻量级 VO
+     */
+    private NavArticleVo convertToNavArticleVo(Article article) {
+        NavArticleVo vo = new NavArticleVo();
+        vo.setId(article.getId());
+        vo.setTitle(article.getTitle());
+        vo.setThumbnail(article.getThumbnail());
+        vo.setSummary(article.getSummary());
+        return vo;
+    }
+
 }

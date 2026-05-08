@@ -3,7 +3,6 @@ package com.celerix.blog.core.domain.vo;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-
 import java.util.Date;
 import java.util.List;
 
@@ -36,6 +35,8 @@ public class ArticleDetailVo {
     //缩略图
     private String thumbnail;
 
+    private Long viewCount;
+
     //置顶
     private String isTop;
     //评论
@@ -44,6 +45,15 @@ public class ArticleDetailVo {
     private Long viewCount;
     //状态
     private String status;
+    // 新增：评论总数
+    private Long commentCount;
+
+    // 新增：上一篇文章
+    private NavArticleVo prevArticle;
+
+    // 新增：下一篇文章
+    private NavArticleVo nextArticle;
+
 
     private Date createTime;
 }
