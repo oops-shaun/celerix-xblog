@@ -12,10 +12,8 @@ import java.util.List;
 public class ArticleDetailVo {
     private Long id;
 
-
     //标题
     private String title;
-
 
     //文章内容
     private String content;
@@ -34,8 +32,6 @@ public class ArticleDetailVo {
 
     //缩略图
     private String thumbnail;
-
-    private Long viewCount;
 
     //置顶
     private String isTop;
