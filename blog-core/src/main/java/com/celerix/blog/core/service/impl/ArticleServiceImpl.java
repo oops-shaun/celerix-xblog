@@ -3,6 +3,9 @@ package com.celerix.blog.core.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.celerix.blog.core.event.ArticleSyncEvent;
+import com.celerix.blog.core.event.SiteStatsChangeEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.ArticleConverter;
 import com.celerix.blog.core.domain.dto.AddArticleDto;
@@ -47,6 +50,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     private final RedisCache redisCache;
     private final ArticleTagMapper articleTagMapper;
     private final CommentMapper commentMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public PageVo articleListByTagId(Long tagId, Integer pageNum, Integer pageSize) {
@@ -147,12 +151,17 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         Article article = articleConverter.toArticle(addArticleDto);
         boolean result = save(article);
         if (result) {
-            // 【企业级修复：双写初始化】 新增文章时立即在 Redis 中占位，避免缓存击穿
+            // 占位浏览量
             redisCache.setCacheMapValue(
                     SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY,
                     article.getId().toString(),
                     0
             );
+            // 触发全站文章数 +1
+            eventPublisher.publishEvent(new SiteStatsChangeEvent(this, SystemConstants.STATS_ARTICLE_COUNT, 1));
+
+            // 【修改点】：将单个 articleId 包装为只包含一个元素的 List
+            eventPublisher.publishEvent(new ArticleSyncEvent(this, Collections.singletonList(article.getId()), false));
         }
         return result;
     }
@@ -160,12 +169,35 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     @Override
     public boolean update(AddArticleDto addArticleDto) {
         Article article = articleConverter.toArticle(addArticleDto);
-        return updateById(article);
+        if(updateById(article)){
+            // 【修改点】：同样将单个 articleId 包装为 List
+            eventPublisher.publishEvent(new ArticleSyncEvent(this, Collections.singletonList(article.getId()), false));
+            return true;
+        }
+        return false;
     }
 
     @Override
     public boolean delete(Set<Integer> articleIds) {
-        return removeByIds(articleIds);
+        if (CollectionUtils.isEmpty(articleIds)) return false;
+
+        // 1. 执行数据库逻辑
+        boolean result = removeByIds(articleIds);
+
+        if (result) {
+            // 2. 统计信息变更事件
+            eventPublisher.publishEvent(new SiteStatsChangeEvent(this,
+                    SystemConstants.STATS_ARTICLE_COUNT, -articleIds.size()));
+
+            // 3. 核心：触发 ES 批量同步事件
+            // 将 Integer 转换为 Long 集合以匹配 ES 索引的主键类型
+            List<Long> longIds = articleIds.stream()
+                    .map(Long::valueOf)
+                    .collect(Collectors.toList());
+
+            eventPublisher.publishEvent(new ArticleSyncEvent(this, longIds, true));
+        }
+        return result;
     }
 
     @Override
@@ -293,6 +325,26 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         if (CollectionUtils.isEmpty(categoryIds)) return Collections.emptyMap();
         return categoryService.listByIds(categoryIds).stream()
                 .collect(Collectors.toMap(Category::getId, Category::getName, (v1, v2) -> v1));
+    }
+
+    @Override
+    public void syncAllArticleToEs() {
+        // 1. 查询出所有状态为“正常发布”的文章
+        LambdaQueryWrapper<Article> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL);
+        List<Article> articles = list(queryWrapper);
+
+        if (CollectionUtils.isEmpty(articles)) {
+            return;
+        }
+
+        // 2. 提取出所有文章的 ID 集合
+        List<Long> articleIds = articles.stream()
+                .map(Article::getId)
+                .collect(Collectors.toList());
+
+        // 3. 发布批量同步事件（交给监听器在后台线程慢慢刷入 ES）
+        eventPublisher.publishEvent(new ArticleSyncEvent(this, articleIds, false));
     }
 
     @Override

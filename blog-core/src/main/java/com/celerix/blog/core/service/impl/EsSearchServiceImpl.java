@@ -1,0 +1,82 @@
+package com.celerix.blog.core.service.impl;
+
+import com.celerix.blog.core.constants.SystemConstants;
+import com.celerix.blog.core.domain.vo.ArticleSearchVo;
+import com.celerix.blog.core.domain.vo.PageVo;
+import com.celerix.blog.core.document.ArticleEsDoc;
+import com.celerix.blog.core.service.EsSearchService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.elasticsearch.client.elc.NativeQuery;
+import org.springframework.data.elasticsearch.core.ElasticsearchOperations;
+import org.springframework.data.elasticsearch.core.SearchHit;
+import org.springframework.data.elasticsearch.core.SearchHits;
+import org.springframework.data.elasticsearch.core.query.HighlightQuery;
+import org.springframework.data.elasticsearch.core.query.highlight.Highlight;
+import org.springframework.data.elasticsearch.core.query.highlight.HighlightField;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.util.ArrayList;
+import java.util.List;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class EsSearchServiceImpl implements EsSearchService {
+
+    private final ElasticsearchOperations elasticsearchOperations;
+
+    @Override
+    public PageVo<ArticleSearchVo> searchArticle(String keyword, Integer pageNum, Integer pageSize) {
+        if (!StringUtils.hasText(keyword)) {
+            return new PageVo<>(new ArrayList<>(), 0L);
+        }
+
+        // 1. 设置高亮字段与规则
+        HighlightField titleField = new HighlightField("title");
+        HighlightField summaryField = new HighlightField("summary");
+        Highlight highlight = new Highlight(List.of(titleField, summaryField));
+        HighlightQuery highlightQuery = new HighlightQuery(highlight, ArticleEsDoc.class);
+
+        // 2. 构建原生 NativeQuery (匹配状态为正常，且 title/summary/content 包含关键词)
+        NativeQuery query = NativeQuery.builder()
+                .withQuery(q -> q
+                        .bool(b -> b
+                                .filter(f -> f.term(t -> t.field("status").value(SystemConstants.ARTICLE_STATUS_NORMAL)))
+                                .must(m -> m
+                                        .multiMatch(mm -> mm
+                                                .fields("title^3", "summary^2", "content")
+                                                .query(keyword)
+                                        )
+                                )
+                        )
+                )
+                .withHighlightQuery(highlightQuery)
+                .withPageable(PageRequest.of(Math.max(pageNum - 1, 0), pageSize))
+                .build();
+
+        // 3. 执行查询
+        SearchHits<ArticleEsDoc> searchHits = elasticsearchOperations.search(query, ArticleEsDoc.class);
+
+        // 4. 解析结果并替换高亮文本
+        List<ArticleSearchVo> resultList = new ArrayList<>();
+        for (SearchHit<ArticleEsDoc> hit : searchHits) {
+            ArticleEsDoc doc = hit.getContent();
+            ArticleSearchVo vo = new ArticleSearchVo();
+            vo.setId(doc.getId());
+            vo.setViewCount(doc.getViewCount());
+
+            List<String> hlTitles = hit.getHighlightField("title");
+            vo.setTitle(hlTitles.isEmpty() ? doc.getTitle() : hlTitles.get(0));
+
+            List<String> hlSummaries = hit.getHighlightField("summary");
+            vo.setSummary(hlSummaries.isEmpty() ? doc.getSummary() : hlSummaries.get(0));
+
+            resultList.add(vo);
+        }
+
+        return new PageVo<>(resultList, searchHits.getTotalHits());
+    }
+}

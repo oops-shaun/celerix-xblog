@@ -23,6 +23,13 @@ public class ArticleController {
 
     private final ArticleService articleService;
 
+    @Operation(summary = "全量同步正常文章到ES索引")
+    @GetMapping("/sync-es")
+    public ResponseResult<?> syncToEs() {
+        articleService.syncAllArticleToEs();
+        return ResponseResult.okResult(200,"全量同步任务已提交到后台执行，请稍后查看搜索结果！");
+    }
+
     @Operation(summary = "分页查询文章列表", description = "可根据标题、摘要进行模糊搜索")
     @GetMapping("/list")
     public ResponseResult<?> list(

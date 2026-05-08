@@ -164,4 +164,29 @@ public class SystemConstants {
      */
     public static final String REDIS_LIKE_ASYNC_QUEUE = "xblog:comment:like:queue";
 
+    /**
+     * Redis Key：全站统计数据 (Hash结构)
+     */
+    public static final String REDIS_SITE_STATS_KEY = "xblog:site:stats";
+
+    /**
+     * Hash 字段：文章总数
+     */
+    public static final String STATS_ARTICLE_COUNT = "article_count";
+
+    /**
+     * Hash 字段：标签总数
+     */
+    public static final String STATS_TAG_COUNT = "tag_count";
+
+    /**
+     * Hash 字段：分类总数
+     */
+    public static final String STATS_CATEGORY_COUNT = "category_count";
+
+    /**
+     * Redis Key：全站总访问量 (String结构)
+     */
+    public static final String REDIS_SITE_TOTAL_VIEWS = "xblog:site:total_views";
+
 }

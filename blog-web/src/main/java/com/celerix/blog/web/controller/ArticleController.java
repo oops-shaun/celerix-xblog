@@ -2,8 +2,12 @@ package com.celerix.blog.web.controller;
 
 import com.celerix.blog.core.annotation.SystemLog;
 import com.celerix.blog.core.domain.ResponseResult;
+import com.celerix.blog.core.domain.vo.ArticleSearchVo;
 import com.celerix.blog.core.domain.vo.HotArticleVo;
+import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.service.ArticleService;
+import com.celerix.blog.core.service.EsSearchService;
+import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,6 +23,7 @@ import java.util.List;
 public class ArticleController {
 
     private final ArticleService articleService;
+    private final EsSearchService esSearchService;
 
     // 根据分类名分页查询文章列表
     @GetMapping("/categoryId")
@@ -55,6 +60,15 @@ public class ArticleController {
 
         // 2. 在这里统一封装成 JSON 响应结构
         return ResponseResult.okResult(list);
+    }
+
+    @Operation(summary = "文章搜索(ES高亮)")
+    @GetMapping("/search")
+    public ResponseResult<?> searchArticle(
+            @RequestParam String keyword,
+            @RequestParam(defaultValue = "1") Integer pageNum,
+            @RequestParam(defaultValue = "10") Integer pageSize) {
+        return ResponseResult.okResult(esSearchService.searchArticle(keyword, pageNum, pageSize));
     }
 
 }

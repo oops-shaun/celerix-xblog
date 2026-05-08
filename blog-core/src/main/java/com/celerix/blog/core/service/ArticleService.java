@@ -20,6 +20,11 @@ import java.util.Set;
  */
 public interface ArticleService extends IService<Article> {
 
+    /**
+     * 全量同步所有正常文章到 ES
+     */
+    void syncAllArticleToEs();
+
     PageVo listAll(Integer pageNum, Integer pageSize, String title, String summary);
 
     PageVo articleList(Integer pageNum, Integer pageSize);
