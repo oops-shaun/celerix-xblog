@@ -176,7 +176,7 @@ public class AdminLoginServiceImpl implements AdminLoginService {
         User user = loginUser.getUser();
         UserInfoVo userInfoVo = userConverter.usertoUserInfoVo(user);
         // 封装为Vo
-        AdminUserInfoVo adminUserInfoVo = new AdminUserInfoVo(userInfoVo,roleKeys,perms);
+        AdminUserInfoVo adminUserInfoVo = new AdminUserInfoVo(userInfoVo, perms, roleKeys);
         return adminUserInfoVo;
     }
 
