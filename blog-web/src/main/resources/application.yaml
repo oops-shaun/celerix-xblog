@@ -21,7 +21,7 @@ spring:
           max-idle: 5
           min-idle: 1
           max-wait: 3s
-        shutdown-timeout: 100ms
+        shutdown-timeout: 200ms
   # 文件上传
   servlet:
     multipart:
@@ -57,9 +57,3 @@ logging:
     com.celerix: debug
   pattern:
     console: "%clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr(%-5p) %clr(%logger{36}){cyan} - %m%n"
-
-oss:
-  access-key: ${OSS_ACCESS_KEY}
-  secret-key: ${OSS_SECRET_KEY}
-  bucket: celerix-blog
-  CDNName: http://www.example.org/

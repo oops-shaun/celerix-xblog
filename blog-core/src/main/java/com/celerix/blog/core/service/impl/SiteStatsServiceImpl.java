@@ -9,6 +9,7 @@ import com.celerix.blog.core.domain.vo.SiteInfoVo;
 import com.celerix.blog.core.mapper.ArticleMapper;
 import com.celerix.blog.core.mapper.CategoryMapper;
 import com.celerix.blog.core.mapper.TagMapper;
+import com.celerix.blog.core.mapper.UserMapper;
 import com.celerix.blog.core.service.SiteStatsService;
 import com.celerix.blog.core.utils.RedisCache;
 import jakarta.servlet.http.HttpServletRequest;
@@ -33,6 +34,7 @@ public class SiteStatsServiceImpl implements SiteStatsService {
     private final ArticleMapper articleMapper;
     private final CategoryMapper categoryMapper;
     private final TagMapper tagMapper;
+    private final UserMapper userMapper;
 
     @Value("${xblog.launch-date}")
     private String launchDateStr;
@@ -41,7 +43,7 @@ public class SiteStatsServiceImpl implements SiteStatsService {
     public SiteInfoVo getSiteInfo() {
         SiteInfoVo vo = new SiteInfoVo();
 
-        // 1. 获取内容统计数据 (带缓存兜底逻辑)
+        // 1. 基础内容统计 (文章/分类/标签)
         Map<String, String> statsMap = redisCache.getCacheMap(SystemConstants.REDIS_SITE_STATS_KEY);
         if (statsMap == null || statsMap.isEmpty()) {
             statsMap = new HashMap<>();
@@ -54,28 +56,32 @@ public class SiteStatsServiceImpl implements SiteStatsService {
             statsMap.put(SystemConstants.STATS_ARTICLE_COUNT, String.valueOf(articleCount));
             statsMap.put(SystemConstants.STATS_CATEGORY_COUNT, String.valueOf(categoryCount));
             statsMap.put(SystemConstants.STATS_TAG_COUNT, String.valueOf(tagCount));
-
             redisCache.setCacheMap(SystemConstants.REDIS_SITE_STATS_KEY, statsMap);
         }
+        vo.setArticleCount(Long.valueOf(statsMap.get(SystemConstants.STATS_ARTICLE_COUNT)));
+        vo.setTagCount(Long.valueOf(statsMap.get(SystemConstants.STATS_TAG_COUNT)));
+        vo.setCategoryCount(Long.valueOf(statsMap.get(SystemConstants.STATS_CATEGORY_COUNT)));
 
-        vo.setArticleCount(Long.valueOf(statsMap.getOrDefault(SystemConstants.STATS_ARTICLE_COUNT, "0")));
-        vo.setTagCount(Long.valueOf(statsMap.getOrDefault(SystemConstants.STATS_TAG_COUNT, "0")));
-        vo.setCategoryCount(Long.valueOf(statsMap.getOrDefault(SystemConstants.STATS_CATEGORY_COUNT, "0")));
+        // 2. 注册用户数 (实时查询)
+        vo.setUserCount(userMapper.selectCount(null));
 
-        // 2. 获取总访问量
+        // 3. 访问量统计
+        // 总访问量
         Integer totalViews = redisCache.getCacheObject(SystemConstants.REDIS_SITE_TOTAL_VIEWS);
         vo.setTotalViews(totalViews != null ? totalViews.longValue() : 0L);
 
-        // 3. 计算网站运行天数
-        LocalDate launchDate = LocalDate.parse(launchDateStr, DateTimeFormatter.ofPattern("yyyy-MM-dd"));
-        long days = ChronoUnit.DAYS.between(launchDate, LocalDate.now());
-        vo.setRunningDays(Math.max(days, 1L));
+        // 今日访问量 (从 HyperLogLog 中读取当前基数)
+        String uvKey = "site:uv:" + LocalDate.now().toString();
+        Long todayUV = redisCache.redisTemplate.opsForHyperLogLog().size(uvKey);
+        vo.setTodayViews(todayUV != null ? todayUV : 0L);
 
-        // 4. 获取最后更新时间
+        // 4. 运行天数与更新时间
+        LocalDate launchDate = LocalDate.parse(launchDateStr, DateTimeFormatter.ofPattern("yyyy-MM-dd"));
+        vo.setRunningDays(Math.max(ChronoUnit.DAYS.between(launchDate, LocalDate.now()), 1L));
+
         Article lastArticle = articleMapper.selectOne(new LambdaQueryWrapper<Article>()
                 .eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL)
-                .orderByDesc(Article::getCreateTime)
-                .last("LIMIT 1"));
+                .orderByDesc(Article::getCreateTime).last("LIMIT 1"));
         vo.setLastUpdateTime(lastArticle != null ? lastArticle.getCreateTime() : null);
 
         return vo;

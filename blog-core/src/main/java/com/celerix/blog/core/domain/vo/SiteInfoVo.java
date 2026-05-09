@@ -1,14 +1,20 @@
 package com.celerix.blog.core.domain.vo;
 
+import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 import java.util.Date;
 
 @Data
+@AllArgsConstructor
+@NoArgsConstructor
 public class SiteInfoVo {
-    private Long articleCount;   // 文章总数
-    private Long tagCount;       // 标签总数
-    private Long categoryCount;  // 分类总数
-    private Long totalViews;     // 网站总访问量
-    private Long runningDays;    // 运行天数
-    private Date lastUpdateTime; // 网站最后更新时间
+    private Long articleCount;
+    private Long categoryCount;
+    private Long tagCount;
+    private Long totalViews;
+    private Long todayViews;    // 新增：今日访问量
+    private Long userCount;     // 新增：注册用户数
+    private Long runningDays;
+    private Date lastUpdateTime;
 }

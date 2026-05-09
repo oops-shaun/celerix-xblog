@@ -39,7 +39,6 @@ public class SecurityConfig {
                 .authorizeHttpRequests(request -> request
                         // 1. 登录接口允许匿名访问
                         .requestMatchers("/admin/login").permitAll()
-                        .requestMatchers("/content/article/sync-es").permitAll()
                         // 企业级做法是将公共只读接口放行
                         // 如果有 Swagger 文档，通常也在这里放行
                         .requestMatchers(

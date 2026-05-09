@@ -43,6 +43,7 @@ spring:
       database: 2
       timeout: 3s  # 【优化】10s太长了，缓存应该快速失败，建议改为 1s-3s
       lettuce:
+        shutdown-timeout: 200ms
         pool:
           enabled: true
           max-active: 20
