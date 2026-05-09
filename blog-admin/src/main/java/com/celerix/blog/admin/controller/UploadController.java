@@ -18,7 +18,7 @@ public class UploadController {
     private final OSSUploadService ossUploadService;
 
     @PostMapping("/avatar")
-    @SystemLog(businessName = "更新头像")
+    @SystemLog(businessName = "上传头像")
     public ResponseResult<?> uploadAvatar( @RequestParam("avatar") MultipartFile avatar) {
         return ResponseResult.okResult(ossUploadService.uploadAvatar(avatar));
     }

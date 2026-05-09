@@ -60,9 +60,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     @Override
     public PageVo list(Integer pageNum, Integer pageSize, String name, String status) {
         LambdaQueryWrapper<Role> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper
-                .like(StringUtils.hasText(name),Role::getRoleName,name)
-                .eq(StringUtils.hasText(status),Role::getStatus,status);
+        queryWrapper.like(StringUtils.hasText(name),Role::getRoleName,name);
 
         Page<Role> page = new Page<>(pageNum, pageSize);
         page(page, queryWrapper);
