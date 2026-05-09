@@ -1,5 +1,6 @@
 package com.celerix.blog.core.service.impl;
 
+import co.elastic.clients.elasticsearch._types.query_dsl.TextQueryType;
 import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.domain.vo.ArticleSearchVo;
 import com.celerix.blog.core.domain.vo.PageVo;
@@ -47,8 +48,9 @@ public class EsSearchServiceImpl implements EsSearchService {
                                 .filter(f -> f.term(t -> t.field("status").value(SystemConstants.ARTICLE_STATUS_NORMAL)))
                                 .must(m -> m
                                         .multiMatch(mm -> mm
-                                                .fields("title^3", "summary^2", "content")
+                                                .fields("title^5", "tags^3", "categoryName^2", "summary^2", "content")
                                                 .query(keyword)
+                                                .type(TextQueryType.PhrasePrefix)
                                         )
                                 )
                         )
@@ -67,6 +69,9 @@ public class EsSearchServiceImpl implements EsSearchService {
             ArticleSearchVo vo = new ArticleSearchVo();
             vo.setId(doc.getId());
             vo.setViewCount(doc.getViewCount());
+            // 【新增解析】
+            vo.setCategoryName(doc.getCategoryName());
+            vo.setTags(doc.getTags());
 
             List<String> hlTitles = hit.getHighlightField("title");
             vo.setTitle(hlTitles.isEmpty() ? doc.getTitle() : hlTitles.get(0));

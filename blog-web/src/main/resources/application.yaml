@@ -30,8 +30,8 @@ spring:
   elasticsearch:
     uris: http://127.0.0.1:9200
     # 生产环境通常有密码
-    # username: elastic
-    # password: ${ES_PASSWORD}
+    username: elastic
+    password: ${ES_PASSWORD}
     connection-timeout: 3s
     socket-timeout: 10s
 mybatis-plus:
