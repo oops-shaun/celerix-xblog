@@ -27,13 +27,26 @@ spring:
     url: jdbc:mysql://127.0.0.1:3306/xblog_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&useSSL=false
     driver-class-name: com.mysql.cj.jdbc.Driver
 
-    # 【新增】HikariCP 连接池配置（生产环境标配）
+    # 彻底解决连接假死的 HikariCP 黄金配置
     hikari:
-      minimum-idle: 5             # 最小空闲连接
-      maximum-pool-size: 20       # 最大连接数（根据服务器核心数调整）
-      idle-timeout: 30000         # 空闲超时（毫秒）
-      max-lifetime: 1800000       # 连接最大存活时间（30分钟，防止数据库端断开）
-      connection-test-query: SELECT 1
+      minimum-idle: 2             # 没流量时留2个连接即可，节省资源
+      maximum-pool-size: 20       # 应对突发并发
+
+      # 【核心修复 1】max-lifetime 必须小于 MySQL 的 wait_timeout！
+      # 建议设置为 14分钟 (840000毫秒) 或更短。只要小于数据库断开的时间，Hikari 就会主动优雅地换掉快过期的连接。
+      max-lifetime: 840000
+
+      # 【核心修复 2】空闲超时。如果连接空闲超过 10分钟(600000毫秒)，且当前连接数大于 minimum-idle，就回收掉它。
+      idle-timeout: 600000
+
+      # 【核心修复 3】TCP 探活机制（HikariCP 专属武器）。
+      # 每 5分钟 (300000毫秒) 发送一个轻量级的心跳包给 MySQL，防止被云厂商防火墙判定为死连接而斩断。
+      keepalive-time: 300000
+
+      # 连接超时时间，拿不到连接 5秒(5000)内快速报错，不要让请求一直卡住转圈圈
+      connection-timeout: 5000
+
+      # 移除 connection-test-query，现代 JDBC 驱动使用 isValid() 检查，比 SELECT 1 效率高十倍
 
   data:
     redis:

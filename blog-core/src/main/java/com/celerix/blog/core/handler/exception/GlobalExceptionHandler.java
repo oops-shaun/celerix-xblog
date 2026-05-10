@@ -55,9 +55,9 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseResult<?> exceptionHandler(Exception e) {
-        log.error("出现未知异常！", e);
-        // 返回统一的 "系统错误" 状态码 (500)
-        return ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR.getCode(), e.getMessage());
+        log.error("出现系统未知异常！", e);
+        // 绝对不能返回 e.getMessage()，统一返回模糊的业务提示
+        return ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR.getCode(), "系统繁忙，请稍后再试");
     }
 
 }
