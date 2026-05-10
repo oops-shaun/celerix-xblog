@@ -57,3 +57,13 @@ logging:
     com.celerix: debug
   pattern:
     console: "%clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr(%-5p) %clr(%logger{36}){cyan} - %m%n"
+
+oss:
+  # R2 的 Access Key 和 Secret Key
+  access-key: ${OSS_ACCESS_KEY}
+  secret-key: ${OSS_SECRET_KEY}
+  bucket: xblog-images
+  # 绑定的自定义域名
+  domain: ${OSS_DOMAIN:https://oss.example.com/}
+  # Cloudflare R2 的 Endpoint (格式通常为 https://<你的账户ID>.r2.cloudflarestorage.com)
+  endpoint: ${OSS_ENDPOINT}

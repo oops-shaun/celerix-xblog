@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Function;
 
 @Service
@@ -24,7 +25,6 @@ import java.util.function.Function;
 @RequiredArgsConstructor
 public class OSSUploadServiceImpl implements OSSUploadService {
 
-    // 注入我们刚才写的 R2 配置类和 S3Client
     private final R2Config r2Config;
     private final S3Client s3Client;
 
@@ -42,49 +42,92 @@ public class OSSUploadServiceImpl implements OSSUploadService {
     }
 
     private String executeUpload(MultipartFile file, Function<String, String> pathStrategy) {
-        // 1. 校验文件类型
-        String originalFilename = file.getOriginalFilename();
-        validateFileType(originalFilename);
+        // 1. 提取并校验后缀
+        String extension = extractAndValidateExtension(file.getOriginalFilename());
 
-        // 2. 利用策略生成路径
-        String filePath = pathStrategy.apply(originalFilename);
+        // 2. 校验文件真实内容 (防伪造文件头绕过)
+        validateImageMagicBytes(file);
 
-        // 3. 执行实际上传逻辑
-        return doUploadToR2(file, filePath);
-    }
+        // 3. 剥离原始文件名，生成全新的安全随机文件名，彻底防止路径遍历 (Path Traversal) 和文件覆盖
+        String safeFilename = UUID.randomUUID().toString().replace("-", "") + extension;
+        String filePath = pathStrategy.apply(safeFilename);
 
-    private void validateFileType(String originalFilename) {
-        if (originalFilename == null) {
-            throw new SystemException(AppHttpCodeEnum.UPLOAD_IMG_FILE_TYPE_ERROR);
-        }
-        boolean isValid = ALLOWED_EXTENSIONS.stream()
-                .anyMatch(ext -> originalFilename.toLowerCase().endsWith(ext));
-
-        if (!isValid) {
-            throw new SystemException(AppHttpCodeEnum.UPLOAD_IMG_FILE_TYPE_ERROR);
-        }
+        // 4. 执行实际上传逻辑
+        return doUploadToR2(file, filePath, extension);
     }
 
     /**
-     * 替换原有的七牛云逻辑，改为 R2 (S3 API) 上传逻辑
+     * 提取文件后缀并进行初步的安全白名单校验
      */
-    private String doUploadToR2(MultipartFile file, String key) {
+    private String extractAndValidateExtension(String originalFilename) {
+        if (originalFilename == null || !originalFilename.contains(".")) {
+            throw new SystemException(AppHttpCodeEnum.UPLOAD_IMG_FILE_TYPE_ERROR);
+        }
+        String extension = originalFilename.substring(originalFilename.lastIndexOf(".")).toLowerCase();
+
+        if (!ALLOWED_EXTENSIONS.contains(extension)) {
+            throw new SystemException(AppHttpCodeEnum.UPLOAD_IMG_FILE_TYPE_ERROR);
+        }
+        return extension;
+    }
+
+    /**
+     * 魔数 (Magic Bytes) 校验，防止将恶意脚本改后缀名为 .png 绕过检查
+     */
+    private void validateImageMagicBytes(MultipartFile file) {
+        try (InputStream is = file.getInputStream()) {
+            byte[] header = new byte[4];
+            int read = is.read(header, 0, 4);
+            if (read < 4) {
+                throw new SystemException(AppHttpCodeEnum.UPLOAD_IMG_FILE_TYPE_ERROR);
+            }
+
+            String hexHeader = bytesToHex(header).toUpperCase();
+            // JPEG 以 FFD8FF 开头, PNG 以 89504E47 开头
+            if (!hexHeader.startsWith("FFD8FF") && !hexHeader.startsWith("89504E47")) {
+                log.warn("检测到非法的图片文件头上传尝试: {}", hexHeader);
+                throw new SystemException(AppHttpCodeEnum.UPLOAD_IMG_FILE_TYPE_ERROR);
+            }
+        } catch (IOException e) {
+            log.error("读取上传文件内容异常", e);
+            throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "文件读取失败");
+        }
+    }
+
+    private String bytesToHex(byte[] bytes) {
+        StringBuilder sb = new StringBuilder();
+        for (byte b : bytes) {
+            sb.append(String.format("%02x", b));
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 根据安全的后缀名强制推断 Content-Type
+     */
+    private String getSecureContentType(String extension) {
+        if (".png".equals(extension)) {
+            return "image/png";
+        }
+        return "image/jpeg"; // 默认涵盖 .jpg 和 .jpeg
+    }
+
+    private String doUploadToR2(MultipartFile file, String key, String extension) {
         try (InputStream inputStream = file.getInputStream()) {
 
-            // 构建上传请求
+            // 核心修复点：丢弃前端传入的 file.getContentType()，强制由后端根据安全后缀推断
+            String safeContentType = getSecureContentType(extension);
+
             PutObjectRequest putOb = PutObjectRequest.builder()
                     .bucket(r2Config.getBucket())
                     .key(key)
-                    // 必须指定 Content-Type，否则浏览器可能直接下载而不是预览图片
-                    .contentType(file.getContentType())
+                    .contentType(safeContentType)
                     .build();
 
-            // 执行上传
             s3Client.putObject(putOb, RequestBody.fromInputStream(inputStream, file.getSize()));
 
             log.info("R2 OSS Upload Success. Key: {}", key);
 
-            // 拼接自定义域名并返回，确保域名以 / 结尾或 key 不以 / 开头
             String domain = r2Config.getDomain();
             if (!domain.endsWith("/")) {
                 domain = domain + "/";
@@ -92,7 +135,7 @@ public class OSSUploadServiceImpl implements OSSUploadService {
             return domain + key;
 
         } catch (Exception ex) {
-            log.error("R2 OSS Upload Exception", ex);
+            log.error("R2 OSS Upload Exception. Key: {}", key, ex);
             throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "文件上传失败");
         }
     }
