@@ -9,26 +9,26 @@ spring:
   datasource:
     username: devuser
     password: ${DB_PASSWORD}
-    url: jdbc:mysql://127.0.0.1:3306/xblog_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&useSSL=false&tcpKeepAlive=true
+    url: jdbc:mysql://127.0.0.1:3306/xblog_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&useSSL=false&tcpKeepAlive=true&connectTimeout=10000&socketTimeout=60000
     driver-class-name: com.mysql.cj.jdbc.Driver
-      # 彻底解决连接假死的 HikariCP 黄金配置
+
+    # 彻底解决连接假死的 HikariCP 黄金配置
     hikari:
-      minimum-idle: 2             # 没流量时留2个连接即可，节省资源
-      maximum-pool-size: 20       # 应对突发并发
+      minimum-idle: 2
+      maximum-pool-size: 20
 
-      # 【核心修复 1】max-lifetime 必须小于 MySQL 的 wait_timeout！
-      # 建议设置为 14分钟 (840000毫秒) 或更短。只要小于数据库断开的时间，Hikari 就会主动优雅地换掉快过期的连接。
-      max-lifetime: 840000
+      # 【核心修复 2】退回默认的宽容建连时间 30秒。给公网/远程数据库充足的握手时间，坚决杜绝 5015ms 超时！
+      connection-timeout: 30000
 
-      # 【核心修复 2】空闲超时。如果连接空闲超过 10分钟(600000毫秒)，且当前连接数大于 minimum-idle，就回收掉它。
-      idle-timeout: 600000
+      # 【核心修复 3】终极防掉线：将连接最大寿命压缩到 4 分钟！
+      # (绝大多数云防火墙最快也是 5 分钟断开闲置 TCP，我们在 4 分钟时主动换新，彻底不给防火墙踢人的机会)
+      max-lifetime: 240000
 
-      # 【核心修复 3】TCP 探活机制（HikariCP 专属武器）。
-      # 每 5分钟 (300000毫秒) 发送一个轻量级的心跳包给 MySQL，防止被云厂商防火墙判定为死连接而斩断。
-      keepalive-time: 300000
+      # 【核心修复 4】高频探活：每 1 分钟 (60000毫秒) 模拟心跳，保持连接处于极度活跃状态
+      keepalive-time: 60000
 
-      # 连接超时时间，拿不到连接 5秒(5000)内快速报错，不要让请求一直卡住转圈圈
-      connection-timeout: 5000
+      # 闲置超过 2 分钟 (120000毫秒) 就回收多余连接，节约服务器内存
+      idle-timeout: 120000
   data: # 注意 SpringBoot 3.x 这里的层级
     redis:
       host: 127.0.0.1  # 项目部署到服务器后改为内网IP
