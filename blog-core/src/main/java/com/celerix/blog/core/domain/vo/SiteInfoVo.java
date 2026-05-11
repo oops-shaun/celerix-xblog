@@ -9,12 +9,13 @@ import java.util.Date;
 @AllArgsConstructor
 @NoArgsConstructor
 public class SiteInfoVo {
+    private String siteName;    // 新增：站点名称
     private Long articleCount;
     private Long categoryCount;
     private Long tagCount;
     private Long totalViews;
-    private Long todayViews;    // 新增：今日访问量
-    private Long userCount;     // 新增：注册用户数
+    private Long todayViews;
+    private Long userCount;
     private Long runningDays;
     private Date lastUpdateTime;
 }

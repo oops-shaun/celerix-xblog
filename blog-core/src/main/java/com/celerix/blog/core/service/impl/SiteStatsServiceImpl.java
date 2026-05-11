@@ -6,12 +6,15 @@ import com.celerix.blog.core.domain.entity.Article;
 import com.celerix.blog.core.domain.entity.Category;
 import com.celerix.blog.core.domain.entity.Tag;
 import com.celerix.blog.core.domain.vo.SiteInfoVo;
+import com.celerix.blog.core.enums.AppHttpCodeEnum;
+import com.celerix.blog.core.exception.SystemException;
 import com.celerix.blog.core.mapper.ArticleMapper;
 import com.celerix.blog.core.mapper.CategoryMapper;
 import com.celerix.blog.core.mapper.TagMapper;
 import com.celerix.blog.core.mapper.UserMapper;
 import com.celerix.blog.core.service.SiteStatsService;
 import com.celerix.blog.core.utils.RedisCache;
+import com.celerix.blog.core.utils.SecurityUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -42,6 +45,10 @@ public class SiteStatsServiceImpl implements SiteStatsService {
     @Override
     public SiteInfoVo getSiteInfo() {
         SiteInfoVo vo = new SiteInfoVo();
+
+        // [新增] 读取站点名称，如果没有设置则给一个默认值
+        String siteName = redisCache.getCacheObject(SystemConstants.REDIS_SITE_NAME_KEY);
+        vo.setSiteName(siteName != null ? siteName : "个人博客");
 
         // 1. 基础内容统计 (文章/分类/标签)
         Map<String, String> statsMap = redisCache.getCacheMap(SystemConstants.REDIS_SITE_STATS_KEY);
@@ -121,5 +128,19 @@ public class SiteStatsServiceImpl implements SiteStatsService {
             // 降级处理：统计报错绝不影响主业务
             e.printStackTrace();
         }
+    }
+
+    // [新增] 实现更新站点名称的方法
+    @Override
+    public void updateSiteName(String siteName) {
+        // 1. 获取当前登录用户（假设使用了 SecurityUtils 工具类）
+        Long userId = SecurityUtils.getUserId();
+
+        // 2. 校验是否为管理员 (通常管理员 ID 为 1，或通过角色判断)
+        if (!SecurityUtils.isAdmin(userId)) {
+            throw new SystemException(AppHttpCodeEnum.NO_OPERATOR_AUTH);
+        }
+        // 存入 Redis，这里不设置过期时间，使其永久有效
+        redisCache.setCacheObject(SystemConstants.REDIS_SITE_NAME_KEY, siteName);
     }
 }

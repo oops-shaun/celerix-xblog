@@ -1,111 +1,255 @@
+# =========================================================
+# XBlog 项目配置
+# =========================================================
 xblog:
-  launch-date: "2026-01-01"
+  launch-date: "${XB_LAUNCH_DATE:2026-01-01}"
+
+
+# =========================================================
+# 服务配置
+# =========================================================
 server:
   port: 7777
-  # 建议增加优雅停机配置，防止重启时断掉正在处理的请求
-  shutdown: graceful
-spring:
-  elasticsearch:
-    uris: http://127.0.0.1:9200
-    # 生产环境通常有密码
-    username: elastic
-    password: ${ES_PASSWORD}
-    connection-timeout: 3s
-    socket-timeout: 10s
 
-  # 1. 生命周期管理
+  # 优雅停机，防止重启时中断正在处理的请求
+  shutdown: graceful
+  # 告诉 Spring Boot 解析 Nginx 转发过来的真实 IP
+  forward-headers-strategy: native
+
+
+# =========================================================
+# Spring 配置
+# =========================================================
+spring:
+
+  # =========================================================
+  # 生命周期管理
+  # =========================================================
   lifecycle:
     timeout-per-shutdown-phase: 30s
 
+
+  # =========================================================
+  # Elasticsearch 配置
+  # =========================================================
+  elasticsearch:
+    uris: http://127.0.0.1:9200
+
+    # 生产环境通常有密码
+    username: ${ES_USERNAME:elastic}
+    password: ${ES_PASSWORD}
+
+    connection-timeout: 3s
+    socket-timeout: 10s
+
+
+  # =========================================================
+  # MySQL 数据源配置
+  # =========================================================
   datasource:
-    username: devuser
+    username: ${DB_USERNAME:devuser}
     password: ${DB_PASSWORD}
+
     # 【重要优化】
-    # 1. rewriteBatchedStatements=true: 开启真正的批量插入（性能提升关键）
-    # 2. autoReconnect=true: 移除（HikariCP 不推荐，它有自己的保活机制）
-    # 3. useSSL=false: 显式关闭 SSL 警告（除非你配置了证书）
+    # 1. rewriteBatchedStatements=true
+    #    开启真正批量插入（性能提升关键）
+    #
+    # 2. autoReconnect=true
+    #    已移除（HikariCP 不推荐）
+    #
+    # 3. useSSL=false
+    #    显式关闭 SSL 警告
     url: jdbc:mysql://127.0.0.1:3306/xblog_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&useSSL=false&tcpKeepAlive=true&connectTimeout=10000&socketTimeout=60000
+
     driver-class-name: com.mysql.cj.jdbc.Driver
 
-    # 彻底解决连接假死的 HikariCP 黄金配置
+    # =========================================================
+    # HikariCP 连接池配置
+    # =========================================================
     hikari:
+
+      # 连接池基础配置
       minimum-idle: 2
       maximum-pool-size: 20
 
-      # 【核心修复 2】退回默认的宽容建连时间 30秒。给公网/远程数据库充足的握手时间，坚决杜绝 5015ms 超时！
+      # 【核心修复 2】
+      # 退回默认宽容建连时间 30 秒
       connection-timeout: 30000
 
-      # 【核心修复 3】终极防掉线：将连接最大寿命压缩到 4 分钟！
-      # (绝大多数云防火墙最快也是 5 分钟断开闲置 TCP，我们在 4 分钟时主动换新，彻底不给防火墙踢人的机会)
+      # 【核心修复 3】
+      # 连接最大生命周期 4 分钟
       max-lifetime: 240000
 
-      # 【核心修复 4】高频探活：每 1 分钟 (60000毫秒) 模拟心跳，保持连接处于极度活跃状态
+      # 【核心修复 4】
+      # 高频探活（1 分钟）
       keepalive-time: 60000
 
-      # 闲置超过 2 分钟 (120000毫秒) 就回收多余连接，节约服务器内存
+      # 闲置连接回收
       idle-timeout: 120000
 
+
+  # =========================================================
+  # Redis 配置
+  # =========================================================
   data:
     redis:
       host: 127.0.0.1
       port: 6379
       password: ${REDIS_PASSWORD}
-      database: 2
-      timeout: 3s  # 【优化】10s太长了，缓存应该快速失败，建议改为 1s-3s
+
+      database: 0
+
+      # 【优化】
+      # Redis 应快速失败，避免长时间阻塞
+      timeout: 3s
+
       lettuce:
+
         shutdown-timeout: 200ms
+
         pool:
           enabled: true
-          max-active: 20
-          max-idle: 10 # 【优化】稍微调大一点，避免频繁创建销毁
-          min-idle: 5  # 【优化】保持一定底量
-          max-wait: 1s # 【优化】拿不到连接尽快报错，不要让线程卡死 3s
 
-  # 文件上传
+          # 最大连接数
+          max-active: 20
+
+          # 最大空闲连接
+          max-idle: 10
+
+          # 最小空闲连接
+          min-idle: 5
+
+          # 获取连接最大等待时间
+          max-wait: 1s
+
+
+  # =========================================================
+  # 文件上传配置
+  # =========================================================
   servlet:
     multipart:
-      max-file-size: 10MB    # 【建议】2MB 对现代手机拍的照片不够用，建议 10MB
+
+      # 【建议】
+      # 现代手机图片通常较大
+      max-file-size: 10MB
       max-request-size: 20MB
 
-  # 【新增】JSON 处理（建议统一时间格式，避免前端解析麻烦）
+
+  # =========================================================
+  # Jackson JSON 配置
+  # =========================================================
   jackson:
+
+    # 统一时间格式
     date-format: yyyy-MM-dd HH:mm:ss
+
+    # 时区配置
     time-zone: Asia/Shanghai
 
+
+# =========================================================
+# MyBatis Plus 配置
+# =========================================================
 mybatis-plus:
+
   configuration:
-    # 【警告】生产环境禁止使用 StdOutImpl！这会极慢且打爆日志文件。
-    # 建议开发环境保留，生产环境改为 org.apache.ibatis.logging.slf4j.Slf4jImpl
-    # 或者直接注释掉 log-impl，让它自动适配
+
+    # 【警告】
+    # 生产环境禁止使用 StdOutImpl
+    #
+    # 建议：
+    # 1. 开发环境保留
+    # 2. 生产环境改为 Slf4jImpl
+    # 3. 或直接删除该配置
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+    # 开启下划线转驼峰
     map-underscore-to-camel-case: true
+
   global-config:
     db-config:
+
+      # =====================================================
+      # 逻辑删除配置
+      # =====================================================
       logic-delete-field: delFlag
       logic-delete-value: 1
       logic-not-delete-value: 0
-      # 【建议】如果数据库不是强制自增，推荐使用 'assign_id' (雪花算法)
-      # 这样在 save() 之前对象就已经有 ID 了，更利于分布式
+
+      # =====================================================
+      # 主键策略
+      # =====================================================
+      #
+      # 【建议】
+      # 如果不是数据库强制自增：
+      # 推荐使用 assign_id（雪花算法）
+      #
+      # 优点：
+      # 1. save() 前即可获得 ID
+      # 2. 更适合分布式架构
       id-type: auto
 
+
+# =========================================================
+# JWT 配置
+# =========================================================
 jwt:
-  # 【安全警告】密钥不要直接明文写在这里，最好放环境变量或启动参数中
+
+  # 【安全警告】
+  # 密钥不要明文写死
+  # 建议放环境变量或启动参数
   secret: ${JWT_SECRET}
+
+  # Token 过期时间（1 小时）
   expiration-ms: 3600000
 
+
+# =========================================================
+# 日志配置
+# =========================================================
 logging:
+
   level:
     root: info
-    com.celerix: debug # 开发时开启，上线建议改为 info
-    # 监控 SQL 执行性能（可选）
+
+    # 开发环境开启 debug
+    # 生产建议改为 info
+    com.celerix: info
+
+    # SQL 性能监控（可选）
     # com.baomidou.mybatisplus: debug
 
+
+# =========================================================
+# OSS / Cloudflare R2 配置
+# =========================================================
 oss:
-  # R2 的 Access Key 和 Secret Key
+
+  # R2 Access Key
   access-key: ${OSS_ACCESS_KEY}
+
+  # R2 Secret Key
   secret-key: ${OSS_SECRET_KEY}
-  bucket: xblog-images
-  # 绑定的自定义域名
+
+  # 存储桶名称
+  bucket: ${OSS_BUCKET:xblog-images}
+
+  # 自定义访问域名
   domain: ${OSS_DOMAIN:https://oss.example.com/}
-  # Cloudflare R2 的 Endpoint (格式通常为 https://<你的账户ID>.r2.cloudflarestorage.com)
+
+  # Cloudflare R2 Endpoint
   endpoint: ${OSS_ENDPOINT}
+
+
+# =========================================================
+# Swagger / SpringDoc 配置
+# =========================================================
+springdoc:
+
+  # 关闭 OpenAPI 文档
+  api-docs:
+    enabled: false
+
+  # 关闭 Swagger UI
+  swagger-ui:
+    enabled: false

@@ -4,12 +4,15 @@ import com.celerix.blog.core.domain.ResponseResult;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.exception.SystemException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import java.sql.SQLException;
 
 @RestControllerAdvice
 @Slf4j
@@ -20,20 +23,16 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(SystemException.class)
     public ResponseResult<?> systemExceptionHandler(SystemException e) {
-        // 打印异常信息
         log.error("业务异常：{}", e.getMsg(), e);
-        // 封装错误信息返回给前端，HTTP 状态码通常依然是 200，业务码是 e.getCode()
         return ResponseResult.errorResult(e.getCode(), e.getMsg());
     }
 
     /**
      * 处理 Spring Security 登录认证失败异常
-     * 当 authenticationManager.authenticate() 失败时，会抛出 BadCredentialsException 或 InternalAuthenticationServiceException
      */
     @ExceptionHandler({BadCredentialsException.class, InternalAuthenticationServiceException.class})
     public ResponseResult<?> authenticationExceptionHandler(Exception e) {
         log.error("登录认证失败：{}", e.getMessage());
-        // 返回统一的 "用户名或密码错误" 状态码 (505)
         return ResponseResult.errorResult(AppHttpCodeEnum.LOGIN_ERROR);
     }
 
@@ -50,14 +49,26 @@ public class GlobalExceptionHandler {
         return ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR, msg);
     }
 
+    // ================== 🛡️ 安全审计增强部分 ==================
+
     /**
-     * 处理其他未知异常
+     * 拦截底层数据库异常 (防止 SQL 注入报错和表结构泄露)
      */
-    @ExceptionHandler(Exception.class)
-    public ResponseResult<?> exceptionHandler(Exception e) {
-        log.error("出现系统未知异常！", e);
-        // 绝对不能返回 e.getMessage()，统一返回模糊的业务提示
-        return ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR.getCode(), "系统繁忙，请稍后再试");
+    @ExceptionHandler({SQLException.class, DataAccessException.class})
+    public ResponseResult<?> handleDatabaseException(Exception e) {
+        // 日志打印完整的堆栈供开发排查
+        log.error("数据库底层异常，可能存在脏数据或恶意注入：", e);
+        // 返回给前端的绝对是安全的模糊提示
+        return ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR.getCode(), "系统数据繁忙，请联系管理员");
     }
 
+    /**
+     * 终极兜底：拦截其他所有未知异常和 Error
+     */
+    @ExceptionHandler(Throwable.class)
+    public ResponseResult<?> exceptionHandler(Throwable e) {
+        log.error("出现系统未知严重异常！", e);
+        // 绝对不能返回 e.getMessage()
+        return ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR.getCode(), "系统繁忙，请稍后再试");
+    }
 }

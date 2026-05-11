@@ -3,12 +3,16 @@ package com.celerix.blog.admin.controller;
 import com.celerix.blog.core.annotation.SystemLog;
 import com.celerix.blog.core.domain.ResponseResult;
 import com.celerix.blog.core.domain.dto.AdminUserLoginDto;
+import com.celerix.blog.core.domain.vo.AdminUserLoginVo;
 import com.celerix.blog.core.service.AdminLoginService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -27,9 +31,27 @@ public class AdminLoginController {
             description = "用户输入用户名和密码登录系统，成功后返回 JWT Token"
     )
     public ResponseResult<?> login(
-            @Validated @RequestBody AdminUserLoginDto loginDto
+            @Validated @RequestBody AdminUserLoginDto loginDto,
+            HttpServletResponse response // 🌟 新增 response 参数用于写 Cookie
     ) {
-        return ResponseResult.okResult(adminLoginService.login(loginDto));
+        // 先调用 Service 执行真实登录逻辑
+        AdminUserLoginVo loginVo = adminLoginService.login(loginDto);
+
+        // 🌟 登录成功后，颁发 HttpOnly Cookie
+        String token = loginVo.getToken();
+        ResponseCookie cookie = ResponseCookie.from("Admin-Token", token)
+                .httpOnly(true)      // 禁止 JS 读取
+                .secure(false)       // HTTPS 环境建议改为 true
+                .path("/")           // 全局生效
+                .maxAge(24 * 60 * 60)// 24小时有效
+                .sameSite("Lax")     // 防 CSRF
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+
+        // 🌟 抹除返回体里的 Token
+        loginVo.setToken("");
+
+        return ResponseResult.okResult(loginVo);
     }
 
     @GetMapping("/userPerms")
@@ -58,7 +80,16 @@ public class AdminLoginController {
             description = "退出登录并清除缓存的用户信息"
     )
     @SystemLog(businessName = "用户注销")
-    public ResponseResult<?> logout() {
+    public ResponseResult<?> logout(HttpServletResponse response) { // 🌟 新增 response 参数用于清理 Cookie
+        // 🌟 登出时清除 Cookie
+        ResponseCookie cookie = ResponseCookie.from("Admin-Token", "")
+                .httpOnly(true)
+                .path("/")
+                .maxAge(0) // 立即失效
+                .sameSite("Lax")
+                .build();
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+
         return adminLoginService.logout();
     }
 }

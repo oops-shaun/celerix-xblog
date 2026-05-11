@@ -14,4 +14,9 @@ public class BlogJwtAuthTokenFilter extends JwtAuthTokenFilter {
         // 我们之前改为了统一的 REDIS_LOGIN_USER_KEY，你可以再改回去区分前后台
         return SystemConstants.REDIS_BLOG_LOGIN_KEY + userId;
     }
+    // 🌟 新增：告诉父类，前台只提取 Blog-Token
+    @Override
+    protected String getTokenCookieName() {
+        return "Blog-Token";
+    }
 }

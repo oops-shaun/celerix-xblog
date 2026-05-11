@@ -189,4 +189,7 @@ public class SystemConstants {
      */
     public static final String REDIS_SITE_TOTAL_VIEWS = "xblog:site:total_views";
 
+    // 新增站点配置相关的 Redis Key
+    public static final String REDIS_SITE_NAME_KEY = "site:config:name";
+
 }

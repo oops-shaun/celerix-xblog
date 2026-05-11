@@ -241,6 +241,19 @@ public class RedisCache {
     }
 
     /**
+     * 如果不存在则设置缓存，存在则不设置 (原子操作)
+     *
+     * @param key      缓存的键值
+     * @param value    缓存的值
+     * @param timeout  时间
+     * @param timeUnit 时间颗粒度
+     * @return true=设置成功(原本不存在); false=设置失败(已经存在)
+     */
+    public <T> boolean setCacheObjectIfAbsent(final String key, final T value, final long timeout, final TimeUnit timeUnit) {
+        return Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(key, value, timeout, timeUnit));
+    }
+
+    /**
      * 获得缓存的基本对象列表
      * * @param pattern 字符串前缀
      * @return 对象列表

@@ -163,7 +163,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
             throw new SystemException(AppHttpCodeEnum.CONTENT_NOT_NULL);
         }
 
-        // ================= 【安全审计增强：基于 Redis 的防刷机制 (10秒冷却)】 =================
+        // ================= 【安全审计增强：基于 Redis 的原子防刷机制 (10秒冷却)】 =================
         String limitKey;
         try {
             // 正常情况下，必须登录才能评论
@@ -175,8 +175,11 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
             limitKey = "comment:limit:ip:" + ip;
         }
 
-        // 拦截：如果 Redis 中存在该 Key，说明距离上次评论还不到 10 秒
-        if (redisCache.hasKey(limitKey)) {
+        // 🌟 核心并发修复：使用原子的 setIfAbsent 替换掉之前的 hasKey 检查
+        // 尝试在 Redis 中占位，如果 key 已存在则立刻返回 false；如果不存在则设置成功并附带 10s 过期时间。
+        // 这是一步到位的原子操作，完美解决极端并发下的 TOCTOU 竞态漏洞。
+        boolean canComment = redisCache.setCacheObjectIfAbsent(limitKey, "1", 10, TimeUnit.SECONDS);
+        if (!canComment) {
             throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "发言过于频繁，请等待 10 秒后再试哦 🤫");
         }
         // ====================================================================================
@@ -184,28 +187,34 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
         // 2. 转换 Entity
         Comment comment = commentConverter.toComment(addCommentDto);
 
-        // ----------------- 【核心修复开始】 -----------------
-        // 自动计算 rootId，防止前端传错导致评论“消失”
+        // ----------------- 【核心逻辑与水平越权安全修复开始】 -----------------
         if (addCommentDto.getToCommentId() != -1) {
-            // 查询回复的目标评论
+            // 1. 查询被回复的目标评论
             Comment toComment = getById(addCommentDto.getToCommentId());
             if (toComment == null) {
-                throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "回复的评论不存在");
+                // 注：即使抛出异常导致评论未保存，Redis里的10秒限制依然存在（相当于惩罚恶意请求10秒），这是合理的。
+                throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "回复的评论不存在或已被删除");
             }
 
-            // 判断目标评论的层级
+            // 🌟 【高危漏洞修复】：彻底无视前端传入的 toCommentUserId
+            // 强制从数据库中读取被回复评论的真实作者ID，防止参数篡改越权伪造
+            comment.setToCommentUserId(toComment.getCreateBy());
+
+            // 2. 判断目标评论的层级，自动计算 rootId (防止前端传错导致评论断层)
             if (toComment.getRootId() == -1) {
-                // 情况 A：回复的是根评论
+                // 情况 A：回复的是一级根评论 -> 当前评论属于该根评论下的子评论
                 comment.setRootId(toComment.getId());
             } else {
-                // 情况 B：回复的是子评论 (楼中楼)
+                // 情况 B：回复的是二级子评论 (楼中楼) -> 追溯到最顶层的根评论ID
                 comment.setRootId(toComment.getRootId());
             }
         } else {
-            // 没有回复对象，就是根评论
+            // 没有回复对象，就是一级根评论
             comment.setRootId(-1L);
+            // 既然是根评论，就不存在被回复人
+            comment.setToCommentUserId(-1L);
         }
-        // ----------------- 【核心修复结束】 -----------------
+        // ----------------- 【核心逻辑与水平越权安全修复结束】 -----------------
 
         // 3. 填充其他字段
         String ip = IpUtils.getIpAddr(request);
@@ -214,16 +223,10 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
         comment.setLikeCount(0L);
         comment.setStatus(SystemConstants.COMMENT_STATUS_NORMAL);
 
-        boolean isSaved = save(comment);
-
-        // ================= 【安全审计增强：保存成功后写入冷却 TTL】 =================
-        if (isSaved) {
-            // 将限流 Key 写入 Redis，过期时间设为 10 秒 (值随便放个 1 就行)
-            redisCache.setCacheObject(limitKey, "1", 10, TimeUnit.SECONDS);
-        }
-        // ========================================================================
-
-        return isSaved;
+        // 4. 持久化到数据库
+        // 注：删除了原先底部的 if(isSaved) { redisCache.setCacheObject(...) }
+        // 因为限流 Key 已经在方法最顶部的 setCacheObjectIfAbsent 中成功写入了，无需重复写入。
+        return save(comment);
     }
 
     @Override
