@@ -32,7 +32,8 @@ spring:
   datasource:
     username: ${DB_USERNAME:devuser}
     password: ${DB_PASSWORD}
-    url: jdbc:mysql://127.0.0.1:3306/xblog_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&useSSL=false&tcpKeepAlive=true&connectTimeout=10000&socketTimeout=60000
+    url: jdbc:mysql://127.0.0.1:3306/xblog_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&useSSL=false&tcpKeepAlive=true&connectTimeout=10000&socketTimeout=60000&allowPublicKeyRetrieval=true
+
     driver-class-name: com.mysql.cj.jdbc.Driver
 
     hikari:

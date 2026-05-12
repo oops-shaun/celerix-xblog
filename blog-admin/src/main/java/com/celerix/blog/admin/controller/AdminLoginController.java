@@ -41,7 +41,7 @@ public class AdminLoginController {
         String token = loginVo.getToken();
         ResponseCookie cookie = ResponseCookie.from("Admin-Token", token)
                 .httpOnly(true)      // 禁止 JS 读取
-                .secure(false)       // HTTPS 环境建议改为 true
+                .secure(true)       // HTTPS 环境建议改为 true
                 .path("/")           // 全局生效
                 .maxAge(24 * 60 * 60)// 24小时有效
                 .sameSite("Lax")     // 防 CSRF

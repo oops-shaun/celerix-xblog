@@ -16,9 +16,9 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors; // 🌟 新增导入 Collectors
 
 @Service
 @RequiredArgsConstructor
@@ -60,9 +60,11 @@ public class UserDetailsServiceImpl implements UserDetailsService {
             if (SystemConstants.ADMIN_ID.equals(user.getId())) {
                 permissions = Set.of("*:*:*");
             } else {
-                // 普通管理员：查询数据库权限 (MyBatis 返回 List，需要转 Set)
+                // 🌟 核心修改点：过滤掉数据库里查出来的空字符串和 null
                 Set<String> perms = menuMapper.selectPermsByUserId(user.getId());
-                permissions = new HashSet<>(perms);
+                permissions = perms.stream()
+                        .filter(p -> p != null && !p.trim().isEmpty())
+                        .collect(Collectors.toSet());
             }
         } else {
             // 前台用户通常没有后台菜单权限

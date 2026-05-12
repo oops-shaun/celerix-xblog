@@ -28,6 +28,8 @@ public class RoleVo {
     private Integer roleSort;
 //角色状态（0正常 1停用）
     private String status;
+    // 备注
+    private String remark;
 
     // 【新增】该角色拥有的菜单ID列表，用于前端回显
     private List<Long> menuIds;

@@ -32,6 +32,8 @@ public class UserDetailVo {
     private String sex;
     // 默认头像
     private String avatar;
+    // 备注
+    private String remark;
 
     /** 拥有的角色 ID 列表（checkedKeys） */
     private List<RoleSimpleVo> roles;
