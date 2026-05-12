@@ -9,7 +9,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class LinkDto {
-
     private Long id;
     @NotBlank(message = "友链名称不能为空")
     private String name;

@@ -13,6 +13,7 @@ public class AdminUserLoginDto {
     private String userName;
 
     @NotBlank(message = "密码不能为空")
+    @Size(min = 6, max = 50, message = "密码格式不合法")
     private String passWord;
 
     // --- 后台特有的字段 ---

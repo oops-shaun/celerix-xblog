@@ -35,7 +35,7 @@ public class LoginController {
                     .httpOnly(true)      // 🛡️ 核心防线：禁止 JS 读取，彻底防御 XSS
                     .secure(true)       // 如果你网站部署了 HTTPS，强烈建议改为 true
                     .path("/")           // 全局生效
-                    .maxAge(24 * 60 * 60)// 过期时间 (24小时)，与 Redis 保持一致
+                    .maxAge(7*24 * 60 * 60)// 过期时间 (24小时)，与 Redis 保持一致
                     .sameSite("Lax")     // 🛡️ 核心防线：防止 CSRF 跨站请求伪造
                     .build();
             response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());

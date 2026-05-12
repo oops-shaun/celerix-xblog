@@ -22,6 +22,9 @@ public class ArticleListVo {
     //文章摘要
     private String summary;
 
+    // 新增字段：文章总字数
+    private Integer wordCount;
+
     //所属分类Id
     private Long categoryId;
 

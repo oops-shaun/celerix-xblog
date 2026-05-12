@@ -17,6 +17,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 
 public abstract class JwtAuthTokenFilter extends OncePerRequestFilter {
 
@@ -61,7 +62,7 @@ public abstract class JwtAuthTokenFilter extends OncePerRequestFilter {
             Claims claims = jwtUtils.parseJwt(token);
             userId = claims.getSubject();
         } catch (Exception e) {
-            // Token 无效，放行
+            // Token 无效 (或超出了7天的极限寿命)，放行让安全框架拦截
             filterChain.doFilter(request, response);
             return;
         }
@@ -70,9 +71,16 @@ public abstract class JwtAuthTokenFilter extends OncePerRequestFilter {
         LoginUser loginUser = redisCache.getCacheObject(redisKey);
 
         if (Objects.isNull(loginUser)) {
+            // Redis 中会话已过期（比如超过 24 小时没操作），放行触发 401
             filterChain.doFilter(request, response);
             return;
         }
+
+        // ================== 🌟 无感滑动续期核心逻辑 ==================
+        // 用户处于活跃状态，重置 Redis 中的会话过期时间为 24 小时
+        // 这样只要用户每天都有操作，登录态就永远不会过期
+        redisCache.setCacheObject(redisKey, loginUser, 24, TimeUnit.HOURS);
+        // ==============================================================
 
         UsernamePasswordAuthenticationToken authenticationToken =
                 new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities());
@@ -81,7 +89,7 @@ public abstract class JwtAuthTokenFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    // 🌟 新增的抽象方法：获取 Cookie 的名字
+    // 🌟 抽象方法：获取 Cookie 的名字
     protected abstract String getTokenCookieName();
 
     protected abstract String getRedisKey(String userId);

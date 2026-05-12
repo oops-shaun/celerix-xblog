@@ -58,6 +58,4 @@ public class Article  {
 
     private Integer delFlag;
 
-
-
 }

@@ -116,6 +116,16 @@ spring:
     connection-timeout: 3s
     socket-timeout: 10s
 
+  # =========================================================
+  # Jackson JSON 配置
+  # =========================================================
+  jackson:
+
+    # 统一时间格式
+    date-format: yyyy-MM-dd HH:mm:ss
+
+    # 时区配置
+    time-zone: Asia/Shanghai
 
 # =========================
 # MyBatis Plus 配置

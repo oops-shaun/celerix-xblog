@@ -43,10 +43,10 @@ public class SystemInitRunner implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-        // 1. 检查超级管理员 celerix 是否已存在（无事务，极快）
-        long count = userService.count(Wrappers.<User>lambdaQuery().eq(User::getUserName, "celerix"));
+        // 1. 检查超级管理员 admin 是否已存在（无事务，极快）
+        long count = userService.count(Wrappers.<User>lambdaQuery().eq(User::getUserName, "admin"));
         if (count > 0) {
-            log.info("✅ 检测到超级管理员账号(celerix)已存在，跳过初始化...");
+            log.info("✅ 检测到超级管理员账号(admin)已存在，跳过初始化...");
             return;
         }
 
@@ -84,15 +84,15 @@ public class SystemInitRunner implements CommandLineRunner {
             roleService.save(adminRole);
         }
 
-        // 第二步：初始化 celerix 管理员账号（使用刚才交互输入的密码）
+        // 第二步：初始化 admin 管理员账号（使用刚才交互输入的密码）
         User adminUser = new User();
         adminUser.setId(1L);
-        adminUser.setUserName("celerix");
+        adminUser.setUserName("admin");
         adminUser.setNickName("超级管理员");
         adminUser.setPassword(passwordEncoder.encode(rawPassword)); // 动态加密
         adminUser.setType("0"); // 0-后台管理员
         adminUser.setStatus("0"); // 0-正常
-        adminUser.setEmail("admin@example.net");
+        adminUser.setEmail("admin@admin.com");
         adminUser.setPhonenumber("13800138000");
         adminUser.setSex("0");
         adminUser.setAvatar("https://oss.example.org/assets/sample.jpg");
@@ -101,7 +101,7 @@ public class SystemInitRunner implements CommandLineRunner {
 
         userService.update(Wrappers.<User>lambdaUpdate()
                 .set(User::getId, 1L)
-                .eq(User::getUserName, "celerix"));
+                .eq(User::getUserName, "admin"));
 
         // 确保后续绑定使用的是 ID=1
         adminUser.setId(1L);
@@ -129,7 +129,7 @@ public class SystemInitRunner implements CommandLineRunner {
             log.info("   -> 已成功将数据库现存的 {} 个菜单和按钮权限赋予超级管理员！", allExistingMenus.size());
         }
 
-        log.info("🎉 超级管理员 celerix 初始化大功告成！你可以使用刚才设置的密码登录后台了。");
+        log.info("🎉 超级管理员 admin 初始化大功告成！你可以使用刚才设置的密码登录后台了。");
     }
 
     /**
@@ -140,12 +140,12 @@ public class SystemInitRunner implements CommandLineRunner {
         Console console = System.console();
         if (console != null) {
             // 生产环境(Linux/CMD等) 推荐使用 Console，输入时不回显密码，非常安全
-            char[] passwordArray = console.readPassword("🔒 请输入即将为【celerix】设置的超级管理员密码: ");
+            char[] passwordArray = console.readPassword("🔒 请输入即将为【admin】设置的超级管理员密码: ");
             System.out.println("=======================================================\n");
             return new String(passwordArray);
         } else {
             // IDE环境 (如 IDEA) 中 Console 可能为 null，降级使用 Scanner 回显输入
-            System.out.print("🔒 请输入即将为【celerix】设置的超级管理员密码: ");
+            System.out.print("🔒 请输入即将为【admin】设置的超级管理员密码: ");
             Scanner scanner = new Scanner(System.in);
             String pwd = scanner.nextLine();
             System.out.println("=======================================================\n");

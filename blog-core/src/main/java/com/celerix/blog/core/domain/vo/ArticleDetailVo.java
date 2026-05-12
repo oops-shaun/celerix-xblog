@@ -50,7 +50,9 @@ public class ArticleDetailVo {
     // 新增：下一篇文章
     private NavArticleVo nextArticle;
 
-
     private Date createTime;
+
+    // 🌟 新增：更新时间
+    private Date updateTime;
 }
 

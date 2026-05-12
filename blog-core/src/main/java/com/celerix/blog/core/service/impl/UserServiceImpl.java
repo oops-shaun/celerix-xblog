@@ -7,10 +7,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.RoleConverter;
 import com.celerix.blog.core.convert.UserConverter;
-import com.celerix.blog.core.domain.dto.AddUserDto;
-import com.celerix.blog.core.domain.dto.ChangeUserStatusDto;
-import com.celerix.blog.core.domain.dto.UpdateUserDto;
-import com.celerix.blog.core.domain.dto.UpdateUserInfoDto;
+import com.celerix.blog.core.domain.dto.*;
 import com.celerix.blog.core.domain.entity.LoginUser;
 import com.celerix.blog.core.domain.entity.Role;
 import com.celerix.blog.core.domain.entity.User;
@@ -90,13 +87,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Transactional
     public boolean updateUserInfo(UpdateUserInfoDto updateUserInfoDto) {
         Long userId = SecurityUtils.getUserId();
-        // 1. 直接更新数据库 (只更新变动字段)
+        // 1. 直接更新数据库 (只更新变动字段，新增了 phonenumber)
         boolean updateSuccess = lambdaUpdate()
                 .eq(User::getId, userId)
                 .set(User::getNickName, updateUserInfoDto.getNickName())
                 .set(User::getAvatar, updateUserInfoDto.getAvatar())
                 .set(User::getSex, updateUserInfoDto.getSex())
                 .set(User::getEmail, updateUserInfoDto.getEmail())
+                .set(User::getPhonenumber, updateUserInfoDto.getPhonenumber()) // 新增手机号映射
                 .update();
 
         if (updateSuccess) {
@@ -104,15 +102,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             String redisKey = SystemConstants.REDIS_BLOG_LOGIN_KEY + userId;
             LoginUser loginUser = redisCache.getCacheObject(redisKey);
 
-            // 如果用户在线 (Redis里有数据)
             if (loginUser != null) {
-                // 3. 查出最新的完整 User 对象 (仅查这一次)
                 User fullUser = getById(userId);
-
-                // 4. 更新缓存
                 loginUser.setUser(fullUser);
                 long expire = redisCache.getExpire(redisKey);
-                // 保持原有 TTL，如果获取失败默认 1 小时/1天
                 if (expire > 0) {
                     redisCache.setCacheObject(redisKey, loginUser, (int) expire, TimeUnit.SECONDS);
                 } else {
@@ -123,6 +116,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         return false;
     }
+
+
 
     /**
      * 后台：分页查询用户列表（模糊查询）
@@ -278,32 +273,53 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean updateUser(UpdateUserDto updateUserDto) {
-        // 1. DTO 转换 (此时 user 对象中只有 id, nickname, status 等非敏感字段)
-        User user = userConverter.toUser(updateUserDto);
+        Long currentUserId = SecurityUtils.getUserId();
+        Long targetUserId = updateUserDto.getId();
 
-        // 2. 绝对禁止通过此通用接口修改超级管理员
-        // 即使只是改昵称，也不允许通过常规通道操作 Admin，必须走专用通道或直接改库
-        if (SystemConstants.ADMIN_ID.equals(user.getId())) {
-            throw new SystemException(AppHttpCodeEnum.NO_OPERATOR_AUTH, "不允许修改超级管理员信息");
+        // 🌟 1. 完美调用你封装的 SecurityUtils 工具类，彻底告别硬编码！
+        boolean isSuperAdmin = SecurityUtils.isAdmin(); // 当前操作者是否为超管
+        boolean isTargetSuperAdmin = SecurityUtils.isAdmin(targetUserId); // 被操作目标是否为超管
+        boolean isSelf = currentUserId.equals(targetUserId); // 是否在修改自己
+
+        // 2. 权限拦截：如果既不是超管，又不是在修改自己，直接拦截
+        if (!isSuperAdmin && !isSelf) {
+            throw new SystemException(AppHttpCodeEnum.NO_OPERATOR_AUTH, "越权操作：您只能修改自己的信息");
         }
 
-        // 3. 执行主表更新 (MyBatis-Plus 自动忽略 null 字段)
+        User user = userConverter.toUser(updateUserDto);
+        boolean needKickout = false;
+
+        // 3. 超级管理员自我保护机制
+        if (isTargetSuperAdmin) {
+            // 绝对禁止停用超级管理员账号 (调用 SystemConstants 常量)
+            if (SystemConstants.STATUS_DISABLE.equals(updateUserDto.getStatus())) {
+                throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "危险操作：超级管理员不能被停用！");
+            }
+            // 忽略针对超管的角色修改（防止手滑取消自己角色）
+            updateUserDto.setRoleIds(null);
+        } else {
+            // 普通用户的停用逻辑
+            if (SystemConstants.STATUS_DISABLE.equals(updateUserDto.getStatus())) {
+                needKickout = true;
+            }
+        }
+
+        // 4. 密码修改逻辑
+        if (StringUtils.hasText(updateUserDto.getPassword())) {
+            user.setPassword(passwordEncoder.encode(updateUserDto.getPassword()));
+            needKickout = true; // 修改了密码，必须强制踢下线
+        } else {
+            user.setPassword(null); // MyBatis-Plus 特性：设为null的字段不会去更新数据库
+        }
+
+        // 5. 更新基础信息
         if (!updateById(user)) {
             throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "用户不存在或更新失败");
         }
 
-        // --- 踢人下线判断逻辑 ---
-        boolean needKickout = false;
-
-        // 4. 判断状态变更：如果操作是“禁用用户”，必须踢下线
-        if (SystemConstants.STATUS_DISABLE.equals(updateUserDto.getStatus())) {
-            needKickout = true;
-        }
-
-        // 5. 处理角色关联 (权限变更)
+        // 6. 角色分配逻辑 (只有超管能改别人的角色，超管不能改超管的角色)
         List<Long> roleIds = updateUserDto.getRoleIds();
-        if (roleIds != null) {
-            // 5.1 校验 RoleIds 真实性
+        if (roleIds != null && isSuperAdmin && !isTargetSuperAdmin) {
             if (!roleIds.isEmpty()) {
                 long count = roleService.lambdaQuery().in(Role::getId, roleIds).count();
                 if (count != roleIds.size()) {
@@ -311,29 +327,32 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 }
             }
 
-            // 5.2 清理旧角色
             userRoleService.lambdaUpdate().eq(UserRole::getUserId, user.getId()).remove();
 
-            // 5.3 插入新角色
             if (!roleIds.isEmpty()) {
                 List<UserRole> userRoles = roleIds.stream()
                         .map(roleId -> new UserRole(user.getId(), roleId))
                         .collect(Collectors.toList());
-                // 需确保 JDBC URL 开启 rewriteBatchedStatements=true
                 userRoleService.saveBatch(userRoles);
             }
-
-            // 只要动了角色（哪怕是清空角色），代表权限变动，必须踢下线让用户重新登录获取新权限
-            needKickout = true;
+            needKickout = true; // 角色发生变动，踢出下线以刷新权限
         }
 
-        // 6. 只有涉及状态禁用或权限变更时，才执行清理
+        // 7. 🌟 【无感续期与强制下线闭环】
         if (needKickout) {
+            // 权限变动、账号停用或密码被改，统统踢出下线
             userSessionService.clearUserSessions(user.getId());
+        } else {
+            // 仅仅是修改了基本信息，同步更新 Redis Session
+            String redisKey = SystemConstants.REDIS_BLOG_LOGIN_KEY + user.getId();
+            LoginUser loginUser = redisCache.getCacheObject(redisKey);
+            if (loginUser != null) {
+                User fullUser = getById(user.getId());
+                loginUser.setUser(fullUser);
+                long expire = redisCache.getExpire(redisKey);
+                redisCache.setCacheObject(redisKey, loginUser, expire > 0 ? (int) expire : 86400, TimeUnit.SECONDS);
+            }
         }
-
-        // 如果 needKickout 为 false (例如只改了昵称/头像/手机号)，
-        // 则直接返回成功，Redis 中的缓存让其自然过期即可，用户体验无感。
 
         return true;
     }
@@ -401,5 +420,40 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             userSessionService.clearUserSessions(changeUserStatusDto.getUserId());
         }
         return success;
+    }
+
+    /**
+     * 前台：修改用户密码
+     * @param updatePwdDto
+     * @return boolean
+     */
+    @Override
+    public boolean updatePassword(UpdatePwdDto updatePwdDto) {
+        Long userId = SecurityUtils.getUserId();
+        User user = getById(userId);
+
+        // 1. 校验旧密码是否正确
+        if (!passwordEncoder.matches(updatePwdDto.getOldPassword(), user.getPassword())) {
+            throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "旧密码不正确");
+        }
+
+        // 2. 校验新密码不能与旧密码相同
+        if (passwordEncoder.matches(updatePwdDto.getNewPassword(), user.getPassword())) {
+            throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "新密码不能与旧密码相同");
+        }
+
+        // 3. 更新密码
+        String encodedPassword = passwordEncoder.encode(updatePwdDto.getNewPassword());
+        boolean updateSuccess = lambdaUpdate()
+                .eq(User::getId, userId)
+                .set(User::getPassword, encodedPassword)
+                .update();
+
+        // 4. 密码修改成功，强制清空当前用户的 Redis 会话，踢出下线
+        if (updateSuccess) {
+            userSessionService.clearUserSessions(userId);
+        }
+
+        return updateSuccess;
     }
 }

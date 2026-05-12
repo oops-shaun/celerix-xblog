@@ -192,4 +192,10 @@ public class SystemConstants {
     // 新增站点配置相关的 Redis Key
     public static final String REDIS_SITE_NAME_KEY = "site:config:name";
 
+    // 🌟 新增：分类与标签列表缓存 Key
+    public static final String REDIS_CATEGORY_LIST_KEY = "xblog:site:category_list";
+    public static final String REDIS_TAG_LIST_KEY = "xblog:site:tag_list";
+    // 🌟 新增：友链列表缓存 Key
+    public static final String REDIS_LINK_LIST_KEY = "xblog:site:link_list";
+
 }

@@ -43,7 +43,7 @@ public class AdminLoginController {
                 .httpOnly(true)      // 禁止 JS 读取
                 .secure(true)       // HTTPS 环境建议改为 true
                 .path("/")           // 全局生效
-                .maxAge(24 * 60 * 60)// 24小时有效
+                .maxAge(7*24 * 60 * 60)// 24小时有效
                 .sameSite("Lax")     // 防 CSRF
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());

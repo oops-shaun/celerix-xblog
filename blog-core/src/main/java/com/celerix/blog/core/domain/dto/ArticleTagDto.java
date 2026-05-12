@@ -1,5 +1,6 @@
 package com.celerix.blog.core.domain.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 /**
@@ -12,10 +13,13 @@ import lombok.Data;
 @Data
 public class ArticleTagDto {
 // 文章ID
+@NotBlank(message = "文章id不能为空")
     private Long articleId;
 // 标签ID
+@NotBlank(message = "标签id不能为空")
     private Long tagId;
 // 标签名
+@NotBlank(message = "标签名不能为空")
     private String tagName;
 
 

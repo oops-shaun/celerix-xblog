@@ -1,10 +1,7 @@
 package com.celerix.blog.core.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
-import com.celerix.blog.core.domain.dto.AddUserDto;
-import com.celerix.blog.core.domain.dto.ChangeUserStatusDto;
-import com.celerix.blog.core.domain.dto.UpdateUserDto;
-import com.celerix.blog.core.domain.dto.UpdateUserInfoDto;
+import com.celerix.blog.core.domain.dto.*;
 import com.celerix.blog.core.domain.entity.User;
 import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.domain.vo.UserInfoVo;
@@ -36,6 +33,8 @@ public interface UserService extends IService<User> {
     boolean deleteUser(Set<Long> userIds);
 
     boolean changeUserStatus(ChangeUserStatusDto changeUserStatusDto);
+
+    boolean updatePassword(UpdatePwdDto updatePwdDto); // 新增
 
 }
 

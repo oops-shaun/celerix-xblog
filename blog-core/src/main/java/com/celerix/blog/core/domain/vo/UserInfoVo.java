@@ -31,4 +31,8 @@ public class UserInfoVo {
      * 邮箱
      */
     private String email;
+    /**
+     * 手机号
+     */
+    private String phonenumber;
 }

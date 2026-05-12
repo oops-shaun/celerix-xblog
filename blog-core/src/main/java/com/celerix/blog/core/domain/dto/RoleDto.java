@@ -1,5 +1,6 @@
 package com.celerix.blog.core.domain.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -21,6 +22,7 @@ public class RoleDto {
     private Long id;
 
     // 角色名称
+    @NotBlank(message = "角色名称不能为空")
     private String roleName;
 
     // 权限字符(如: admin, common)

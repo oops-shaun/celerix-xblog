@@ -6,6 +6,7 @@ import com.celerix.blog.core.domain.dto.SubmitLinkDto;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.service.LinkService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -23,7 +24,7 @@ public class LinkController {
 
     @PostMapping("/submit")
     @SystemLog(businessName = "提交友链")
-    public ResponseResult<?> submitLink(@RequestBody SubmitLinkDto submitLinkDto) {
+    public ResponseResult<?> submitLink(@RequestBody @Validated SubmitLinkDto submitLinkDto) {
         return linkService.submitLink(submitLinkDto)?ResponseResult.okResult():ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR);
     }
 

@@ -9,6 +9,7 @@ import com.celerix.blog.core.domain.dto.ChangeRoleStatusDto;
 import com.celerix.blog.core.domain.dto.RoleDto;
 import com.celerix.blog.core.domain.entity.Role;
 import com.celerix.blog.core.domain.entity.RoleMenu;
+import com.celerix.blog.core.domain.entity.User;
 import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.domain.vo.RoleVo;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
@@ -24,6 +25,7 @@ import com.celerix.blog.core.utils.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.util.*;
@@ -60,7 +62,9 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     @Override
     public PageVo list(Integer pageNum, Integer pageSize, String name, String status) {
         LambdaQueryWrapper<Role> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.like(StringUtils.hasText(name),Role::getRoleName,name);
+        queryWrapper
+                .like(StringUtils.hasText(name),Role::getRoleName,name)
+                .eq(StringUtils.hasText(status), Role::getStatus, status);
 
         Page<Role> page = new Page<>(pageNum, pageSize);
         page(page, queryWrapper);
@@ -127,6 +131,12 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
 
         // 保存新菜单绑定
         saveRoleMenus(role.getId(), roleDto.getMenuIds());
+
+        // 🌟 【核心修复】：角色权限发生变更，必须强制踢出拥有该角色的所有在线用户，防止越权
+        List<Long> userIds = userRoleMapper.selectUserIdsByRoleId(role.getId());
+        if (!CollectionUtils.isEmpty(userIds)) {
+            userIds.forEach(userSessionService::clearUserSessions);
+        }
 
         return true;
     }

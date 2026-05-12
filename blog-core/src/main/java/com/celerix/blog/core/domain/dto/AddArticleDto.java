@@ -2,6 +2,7 @@ package com.celerix.blog.core.domain.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -16,6 +17,7 @@ public class AddArticleDto {
 
     //标题
     @NotBlank(message = "文章标题不能为空，为本次人生体验命个名吧~")
+    @Size(max = 200, message = "文章标题过长")
     private String title;
 
 
@@ -25,6 +27,7 @@ public class AddArticleDto {
 
 
     //文章摘要
+    @Size(max = 500, message = "文章摘要过长")
     private String summary;
 
 
@@ -49,11 +52,8 @@ public class AddArticleDto {
     private String status;
 
 
-
     //是否允许评论 1是，0否
     private String isComment;
-
-
 
 
 }
