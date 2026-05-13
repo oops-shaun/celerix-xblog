@@ -1,6 +1,8 @@
 package com.celerix.blog.core.filter;
 
 import com.celerix.blog.core.domain.entity.LoginUser;
+import com.celerix.blog.core.domain.entity.User;
+import com.celerix.blog.core.mapper.UserMapper;
 import com.celerix.blog.core.utils.JwtUtils;
 import com.celerix.blog.core.utils.RedisCache;
 import io.jsonwebtoken.Claims;
@@ -16,6 +18,7 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Date;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -26,6 +29,9 @@ public abstract class JwtAuthTokenFilter extends OncePerRequestFilter {
 
     @Autowired
     protected RedisCache redisCache;
+
+    @Autowired
+    protected UserMapper userMapper;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
@@ -81,6 +87,25 @@ public abstract class JwtAuthTokenFilter extends OncePerRequestFilter {
         // 这样只要用户每天都有操作，登录态就永远不会过期
         redisCache.setCacheObject(redisKey, loginUser, 24, TimeUnit.HOURS);
         // ==============================================================
+
+        // ================== 🌟 优雅更新最后登录时间（防抖/节流设计） ==================
+        Date lastLoginDate = loginUser.getUser().getLoginDate();
+        long now = System.currentTimeMillis();
+        // 阈值：12 小时 (12 * 60 * 60 * 1000 = 43200000 ms)
+        // 如果是第一次登录(null) 或者 距离上次刷新已经超过 12 小时
+        if (lastLoginDate == null || now - lastLoginDate.getTime() > 43200000L) {
+            Date newLoginDate = new Date();
+            // 1. 异步或快速更新数据库 (仅更新 login_date 字段以保证极速)
+            User updateTimeUser = new User();
+            updateTimeUser.setId(Long.valueOf(userId));
+            updateTimeUser.setLoginDate(newLoginDate);
+            userMapper.updateById(updateTimeUser);
+
+            // 2. 同步更新 Redis 中的对象，防止短时间内重复触发
+            loginUser.getUser().setLoginDate(newLoginDate);
+            redisCache.setCacheObject(redisKey, loginUser, 24, TimeUnit.HOURS);
+        }
+
 
         UsernamePasswordAuthenticationToken authenticationToken =
                 new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities());

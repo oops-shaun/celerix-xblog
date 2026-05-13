@@ -18,8 +18,10 @@ public class UploadController {
     private final OSSUploadService ossUploadService;
 
     @PostMapping("/avatar")
-    @SystemLog(businessName = "更新头像")
-    public ResponseResult<?> uploadAvatar( @RequestParam("avatar") MultipartFile avatar) {
-        return ResponseResult.okResult(ossUploadService.uploadAvatar(avatar));
+    @SystemLog(businessName = "上传头像")
+    public ResponseResult<?> uploadAvatar(
+            @RequestParam("avatar") MultipartFile avatar,
+            @RequestParam(value = "userName", required = false) String userName) {
+        return ResponseResult.okResult(ossUploadService.uploadAvatar(avatar, userName));
     }
 }

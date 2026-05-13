@@ -19,13 +19,18 @@ public class UploadController {
 
     @PostMapping("/avatar")
     @SystemLog(businessName = "上传头像")
-    public ResponseResult<?> uploadAvatar( @RequestParam("avatar") MultipartFile avatar) {
-        return ResponseResult.okResult(ossUploadService.uploadAvatar(avatar));
+    public ResponseResult<?> uploadAvatar(
+            @RequestParam("avatar") MultipartFile avatar,
+            @RequestParam(value = "userName", required = false) String userName) {
+        return ResponseResult.okResult(ossUploadService.uploadAvatar(avatar, userName));
     }
 
-    @PostMapping("/article/thumbnail")
-    @SystemLog(businessName = "上传文章缩略图")
-    public ResponseResult<?> uploadArticleThumbnail( @RequestParam("thumbnail") MultipartFile thumbnail) {
-        return ResponseResult.okResult(ossUploadService.uploadArticleThumbnail(thumbnail));
+    // 将文章缩略图和文章插图统一合并为文章图片上传接口
+    @PostMapping("/article/image")
+    @SystemLog(businessName = "上传文章图片")
+    public ResponseResult<?> uploadArticleImage(
+            @RequestParam("image") MultipartFile image,
+            @RequestParam("title") String title) {
+        return ResponseResult.okResult(ossUploadService.uploadArticleImage(image, title));
     }
 }

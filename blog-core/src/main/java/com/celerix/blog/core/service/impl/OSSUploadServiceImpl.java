@@ -5,9 +5,11 @@ import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.exception.SystemException;
 import com.celerix.blog.core.service.OSSUploadService;
 import com.celerix.blog.core.utils.PathUtils;
+import com.celerix.blog.core.utils.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -27,33 +29,41 @@ public class OSSUploadServiceImpl implements OSSUploadService {
 
     private final R2Config r2Config;
     private final S3Client s3Client;
-
     // 允许的图片后缀常量
     private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(".png", ".jpg", ".jpeg");
 
     @Override
-    public String uploadAvatar(MultipartFile avatar) {
-        return executeUpload(avatar, PathUtils::generateAvatarPath);
+    public String uploadAvatar(MultipartFile avatar, String userName) {
+        // 如果没有传用户名，则默认使用当前登录人的用户名
+        if (!StringUtils.hasText(userName)) {
+            userName = SecurityUtils.getLoginUser().getUser().getUserName();
+        }
+        // 拼接格式: /{userName}/avatar/{uuid}.jpg
+        String directory = userName + "/avatar/";
+        return executeUpload(avatar, directory);
     }
 
     @Override
-    public String uploadArticleThumbnail(MultipartFile thumbnail) {
-        return executeUpload(thumbnail, PathUtils::generateThumbnailPath);
+    public String uploadArticleImage(MultipartFile image, String articleIdentifier) {
+        if (!StringUtils.hasText(articleIdentifier)) {
+            articleIdentifier = "未命名草稿"; // 防止前端未传标题时报错
+        }
+        // 拼接格式: /note/{文章名}/{uuid}.jpg
+        String directory = "note/" + articleIdentifier + "/";
+        return executeUpload(image, directory);
     }
 
-    private String executeUpload(MultipartFile file, Function<String, String> pathStrategy) {
-        // 1. 提取并校验后缀
+    private String executeUpload(MultipartFile file, String directoryPrefix) {
+        // 1. 提取并校验后缀 (原有安全逻辑)
         String extension = extractAndValidateExtension(file.getOriginalFilename());
-
         // 2. 校验文件真实内容 (防伪造文件头绕过)
         validateImageMagicBytes(file);
-
-        // 3. 剥离原始文件名，生成全新的安全随机文件名，彻底防止路径遍历 (Path Traversal) 和文件覆盖
+        // 3. 生成安全文件名
         String safeFilename = UUID.randomUUID().toString().replace("-", "") + extension;
-        String filePath = pathStrategy.apply(safeFilename);
-
-        // 4. 执行实际上传逻辑
-        return doUploadToR2(file, filePath, extension);
+        // 4. 最终 OSS 的 Key
+        String finalFilePath = directoryPrefix + safeFilename;
+        // 5. 执行上传
+        return doUploadToR2(file, finalFilePath, extension);
     }
 
     /**
