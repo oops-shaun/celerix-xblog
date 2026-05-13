@@ -159,6 +159,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean deleteRole(Set<Long> roleIds) {
         if (roleIds == null || roleIds.isEmpty()) {
             throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "角色ID不能为空");

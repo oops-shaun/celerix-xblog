@@ -2,6 +2,7 @@ package com.celerix.blog.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.celerix.blog.core.event.ArticleSyncEvent;
@@ -26,6 +27,7 @@ import com.celerix.blog.core.utils.RedisCache;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
@@ -130,11 +132,26 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         return new PageVo(articleListVos, articlePage.getTotal());
     }
 
+    /**
+     * 提取公共的私有方法：保存文章与标签的关联关系
+     */
+    private void saveArticleTags(Long articleId, List<Long> tags) {
+        if (tags != null && !tags.isEmpty()) {
+            tags.forEach(tagId -> {
+                articleTagMapper.insert(new ArticleTag(articleId, tagId));
+            });
+        }
+    }
+
     @Override
+    @Transactional(rollbackFor = Exception.class) // 增加事务，保证文章与标签同时成功或失败
     public boolean add(AddArticleDto addArticleDto) {
         Article article = articleConverter.toArticle(addArticleDto);
         boolean result = save(article);
         if (result) {
+            // 🌟 核心修复：写入标签关联数据
+            saveArticleTags(article.getId(), addArticleDto.getTags());
+
             redisCache.setCacheMapValue(
                     SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY,
                     article.getId().toString(),
@@ -152,9 +169,17 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class) // 增加事务
     public boolean update(AddArticleDto addArticleDto) {
         Article article = articleConverter.toArticle(addArticleDto);
         if(updateById(article)){
+            // 🌟 核心修复：先清理旧的标签关联，再写入新关联
+            LambdaQueryWrapper<ArticleTag> queryWrapper = new LambdaQueryWrapper<>();
+            queryWrapper.eq(ArticleTag::getArticleId, article.getId());
+            articleTagMapper.delete(queryWrapper);
+
+            saveArticleTags(article.getId(), addArticleDto.getTags());
+
             // 🌟 多重联动缓存作废
             redisCache.deleteObject(SystemConstants.REDIS_SITE_STATS_KEY);
             redisCache.deleteObject(SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY);
@@ -167,13 +192,29 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class) // 强事务保证
     public boolean delete(Set<Integer> articleIds) {
         if (CollectionUtils.isEmpty(articleIds)) return false;
 
+        // 🌟【铁律三执行：从子到父】1. 优先物理清理多对多中间表 (blog_article_tag)
+        LambdaQueryWrapper<ArticleTag> tagWrapper = new LambdaQueryWrapper<>();
+        tagWrapper.in(ArticleTag::getArticleId, articleIds);
+        articleTagMapper.delete(tagWrapper);
+
+        // 🌟【核心修复基于 schema】2. 级联逻辑删除文章关联的所有评论 (blog_comment)
+        // 使用实体类触发 MyBatis-Plus 的逻辑删除 (更新 del_flag = 1)
+        Comment deleteComment = new Comment();
+        deleteComment.setDelFlag(1);
+        LambdaUpdateWrapper<Comment> commentWrapper = new LambdaUpdateWrapper<>();
+        commentWrapper.in(Comment::getArticleId, articleIds);
+        // 这里不要用物理 delete，评论数据具有留存价值，跟随文章一起逻辑删除即可
+        commentMapper.update(deleteComment, commentWrapper);
+
+        // 3. 最后逻辑删除文章主表本身
         boolean result = removeByIds(articleIds);
 
         if (result) {
-            // 🌟 多重联动缓存作废
+            // 多重联动缓存作废
             redisCache.deleteObject(SystemConstants.REDIS_SITE_STATS_KEY);
             redisCache.deleteObject(SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY);
             redisCache.deleteObject(SystemConstants.REDIS_CATEGORY_LIST_KEY);
@@ -182,6 +223,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
                     .map(Long::valueOf)
                     .collect(Collectors.toList());
 
+            // 同步删除 ES 索引
             eventPublisher.publishEvent(new ArticleSyncEvent(this, longIds, true));
         }
         return result;

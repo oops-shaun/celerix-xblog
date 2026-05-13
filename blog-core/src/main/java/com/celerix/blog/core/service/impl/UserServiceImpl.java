@@ -363,13 +363,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      * @return boolean
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(rollbackFor = Exception.class) // 🌟 确保事务生效
     public boolean deleteUser(Set<Long> userIds) {
         if (userIds == null || userIds.isEmpty()) {
             return true;
         }
 
-        // 1. 安全校验... (保持不变)
+        // 1. 安全校验
         if (userIds.contains(SecurityUtils.getUserId())) {
             throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "不能删除当前你正在登录的用户");
         }
@@ -377,13 +377,17 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "不允许删除超级管理员");
         }
 
+        // 🌟 核心修复：清理 sys_user_role 中间表，防止产生无主孤儿关联
+        userRoleService.lambdaUpdate()
+                .in(UserRole::getUserId, userIds)
+                .remove();
+
         // 2. 数据库删除
         boolean success = removeByIds(userIds);
 
         // 3. 循环调用单人清理逻辑
         if (success) {
             for (Long uid : userIds) {
-                // 直接复用封装好的方法，它会自动处理 Admin/Blog 双端 Key 和事务同步
                 userSessionService.clearUserSessions(uid);
             }
         }

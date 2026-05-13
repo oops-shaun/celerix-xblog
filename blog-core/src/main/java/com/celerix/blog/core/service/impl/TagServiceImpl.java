@@ -9,14 +9,17 @@ import com.celerix.blog.core.domain.dto.AddTagDto;
 import com.celerix.blog.core.domain.dto.ArticleTagDto;
 import com.celerix.blog.core.domain.dto.TagListDto;
 import com.celerix.blog.core.domain.dto.UpdateTagDto;
+import com.celerix.blog.core.domain.entity.ArticleTag;
 import com.celerix.blog.core.domain.entity.Tag;
 import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.domain.vo.TagVo;
+import com.celerix.blog.core.mapper.ArticleTagMapper;
 import com.celerix.blog.core.mapper.TagMapper;
 import com.celerix.blog.core.service.TagService;
 import com.celerix.blog.core.utils.RedisCache;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
@@ -36,6 +39,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
 
     private final TagConverter tagConverter;
     private final RedisCache redisCache;
+    private final ArticleTagMapper articleTagMapper;
 
     @Override
     public Map<Long, List<TagVo>> getTagsMapByArticleIds(List<Long> articleIds) {
@@ -103,10 +107,21 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class) // 🌟 修复：必须增加事务
     public boolean deleteTagByIds(Set<Integer> tagIds){
+        if (CollectionUtils.isEmpty(tagIds)) {
+            return false;
+        }
+
+        // 🌟 核心修复：同步清理 blog_article_tag 关联表中的冗余数据
+        LambdaQueryWrapper<ArticleTag> wrapper = new LambdaQueryWrapper<>();
+        wrapper.in(ArticleTag::getTagId, tagIds);
+        articleTagMapper.delete(wrapper);
+
+        // 删除主表
         boolean result = removeByIds(tagIds);
         if (result) {
-            // 🌟 联动作废
+            // 联动作废
             redisCache.deleteObject(SystemConstants.REDIS_SITE_STATS_KEY);
             redisCache.deleteObject(SystemConstants.REDIS_TAG_LIST_KEY);
         }

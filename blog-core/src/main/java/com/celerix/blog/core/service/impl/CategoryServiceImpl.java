@@ -13,12 +13,15 @@ import com.celerix.blog.core.domain.entity.Category;
 import com.celerix.blog.core.domain.vo.CategoryDetailVo;
 import com.celerix.blog.core.domain.vo.CategoryVo;
 import com.celerix.blog.core.domain.vo.PageVo;
+import com.celerix.blog.core.enums.AppHttpCodeEnum;
+import com.celerix.blog.core.exception.SystemException;
 import com.celerix.blog.core.mapper.ArticleMapper;
 import com.celerix.blog.core.mapper.CategoryMapper;
 import com.celerix.blog.core.service.CategoryService;
 import com.celerix.blog.core.utils.RedisCache;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 
 import java.util.Collections;
@@ -163,8 +166,28 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
     }
 
     @Override
-    public boolean deleteCategory(Set<Integer> categoryId) {
-        boolean result = removeByIds(categoryId);
+    public boolean deleteCategory(Set<Integer> categoryIds) {
+        if (CollectionUtils.isEmpty(categoryIds)) {
+            return false;
+        }
+
+        // 🌟【强校验1基于 schema】：校验是否存在子分类
+        LambdaQueryWrapper<Category> childWrapper = new LambdaQueryWrapper<>();
+        childWrapper.in(Category::getPid, categoryIds);
+        childWrapper.eq(Category::getDelFlag, SystemConstants.NOT_DELETED);
+        if (count(childWrapper) > 0) {
+            throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "部分分类下包含子分类，请先删除或转移子分类后重试！");
+        }
+
+        // 【强校验2】：校验是否有关联文章
+        LambdaQueryWrapper<Article> articleWrapper = new LambdaQueryWrapper<>();
+        articleWrapper.in(Article::getCategoryId, categoryIds);
+        articleWrapper.eq(Article::getDelFlag, SystemConstants.NOT_DELETED);
+        if (articleMapper.selectCount(articleWrapper) > 0) {
+            throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "部分分类下仍存在关联文章，不允许删除！");
+        }
+
+        boolean result = removeByIds(categoryIds);
         if (result) {
             redisCache.deleteObject(SystemConstants.REDIS_SITE_STATS_KEY);
             redisCache.deleteObject(SystemConstants.REDIS_CATEGORY_LIST_KEY);
