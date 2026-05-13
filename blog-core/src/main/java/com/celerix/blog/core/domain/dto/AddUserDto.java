@@ -25,6 +25,8 @@ public class AddUserDto {
 @NotBlank(message = "昵称不能为空")
 @Size(min = 2, max = 30, message = "昵称长度必须在2到30之间")
     private String nickName;
+// 头像
+    private String avatar;
 // 密码(加密)
 @NotBlank(message = "密码不能为空")
 @Size(min = 6, max = 50, message = "密码格式不合法")
