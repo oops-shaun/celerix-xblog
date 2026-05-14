@@ -1,5 +1,6 @@
 package com.celerix.blog.core.utils;
 
+import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.lionsoul.ip2region.xdb.Searcher;
 import org.springframework.core.io.ClassPathResource;
@@ -7,99 +8,233 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.StreamUtils;
 import org.springframework.util.StringUtils;
 
-import jakarta.annotation.PostConstruct;
 import java.io.InputStream;
+import java.util.*;
 
 @Slf4j
 @Component
 public class IpLocationUtils {
 
+    /**
+     * IP数据库查询器
+     */
     private Searcher searcher;
 
+    /**
+     * 初始化 ip2region 离线库
+     */
     @PostConstruct
     public void init() {
-        try {
-            // 1. 从 classpath 读取 xdb 文件
-            ClassPathResource resource = new ClassPathResource("ip2region_v4.xdb");
-            InputStream inputStream = resource.getInputStream();
-            // 2. 加载到内存 (byte[])
-            byte[] dbBinStr = StreamUtils.copyToByteArray(inputStream);
-            // 3. 创建 Searcher 对象
-            this.searcher = Searcher.newWithBuffer(dbBinStr);
+
+        try (
+                InputStream inputStream =
+                        new ClassPathResource("ip2region_v4.xdb")
+                                .getInputStream()
+        ) {
+
+            byte[] dbBytes = StreamUtils.copyToByteArray(inputStream);
+
+            this.searcher = Searcher.newWithBuffer(dbBytes);
+
             log.info("Ip2Region 离线库加载成功");
+
         } catch (Exception e) {
-            log.error("Ip2Region 离线库加载失败，IP定位功能将不可用", e);
+
+            log.error("Ip2Region 离线库加载失败，IP定位功能不可用", e);
         }
     }
 
     /**
-     * 根据 IP 获取地理位置 (原始格式)
-     * @param ip IP地址
-     * @return 国家|区域|省份|城市|ISP
+     * 获取原始地址
+     * 格式：
+     * 国家|区域|省份|城市|ISP
      */
     public String getLocation(String ip) {
-        if (searcher == null || !StringUtils.hasText(ip)) {
+
+        if (!StringUtils.hasText(ip)) {
             return "未知";
         }
-        if ("127.0.0.1".equals(ip) || "localhost".equals(ip) || "0:0:0:0:0:0:0:1".equals(ip)) {
+
+        // IPv4 本机
+        if ("127.0.0.1".equals(ip)
+                || "localhost".equalsIgnoreCase(ip)) {
+
             return "内网IP";
         }
+
+        // IPv6 本机
+        if ("0:0:0:0:0:0:0:1".equals(ip)
+                || "::1".equals(ip)) {
+
+            return "内网IP";
+        }
+
+        // IPv6 暂不支持
+        if (ip.contains(":")) {
+
+            return "IPv6";
+        }
+
+        if (searcher == null) {
+
+            log.warn("Ip2Region Searcher 未初始化");
+
+            return "未知";
+        }
+
         try {
-            // 查询
+
             String region = searcher.search(ip);
-            return region == null ? "未知" : region;
+
+            return StringUtils.hasText(region)
+                    ? region
+                    : "未知";
+
         } catch (Exception e) {
+
             log.warn("IP地址解析异常: {}, error: {}", ip, e.getMessage());
+
             return "未知";
         }
     }
 
     /**
-     * 【优化】获取简化的地址
-     * 解析逻辑：如果是内网，直接返回"内网IP"；否则优先返回"省份 城市"
+     * 获取简化后的归属地
+     *
+     * 示例：
+     * 中国 山东省
+     * 中国 浙江省 杭州市
+     * 美国 California
+     * 俄罗斯 Khabarovskiy
+     * 内网IP
+     * IPv6
      */
     public String getSimpleLocation(String ip) {
+
         String region = getLocation(ip);
 
-        // 1. 健壮性检查
-        if (!StringUtils.hasText(region) || "未知".equals(region)) {
+        // 未知
+        if (!StringUtils.hasText(region)
+                || "未知".equals(region)) {
+
             return "未知";
         }
 
-        // 2. 【核心优化】清洗内网IP数据
-        // Ip2Region 对局域网IP可能会返回 "0|0|0|内网IP|内网IP" 这种格式
+        // 内网
         if (region.contains("内网IP")) {
+
             return "内网IP";
         }
 
-        // 3. 解析标准格式: 国家|区域|省份|城市|ISP
+        // IPv6
+        if ("IPv6".equals(region)) {
+
+            return "IPv6";
+        }
+
         String[] split = region.split("\\|");
-        if (split.length < 5) {
-            return region; // 格式异常，返回原值
+
+        if (split.length == 0) {
+
+            return "未知";
         }
 
-        String country = split[0];  // 国家 (中国)
-        String province = split[2]; // 省份 (浙江省)
-        String city = split[3];     // 城市 (杭州市)
+        // 去重 + 过滤 0
+        Set<String> validParts = new LinkedHashSet<>();
 
-        // 国内IP：返回 "省份 城市"
+        for (String item : split) {
+
+            if (!StringUtils.hasText(item)) {
+                continue;
+            }
+
+            if ("0".equals(item)) {
+                continue;
+            }
+
+            if ("内网IP".equals(item)) {
+                continue;
+            }
+
+            validParts.add(
+                    translateRegion(item.trim())
+            );
+        }
+
+        if (validParts.isEmpty()) {
+
+            return "未知";
+        }
+
+        List<String> parts = new ArrayList<>(validParts);
+
+        String country = parts.get(0);
+
+        // 中国 IP
         if ("中国".equals(country)) {
-            // 过滤掉 "0" (有些数据没有城市信息)
-            if ("0".equals(province)) return country;
-            if ("0".equals(city)) return province;
-            // 避免 "上海 上海市" 这种重复
-            if (province.equals(city) || city.contains(province)) {
-                return city;
+
+            if (parts.size() >= 3) {
+
+                String province = parts.get(1);
+                String city = parts.get(2);
+
+                // 避免：
+                // 上海市 上海市
+                // 北京市 北京市
+
+                if (province.equals(city)
+                        || city.contains(province)) {
+
+                    return province;
+                }
+
+                return province + " " + city;
             }
-            return province + " " + city;
+
+            if (parts.size() >= 2) {
+
+                return parts.get(1);
+            }
+
+            return "中国";
         }
-        // 国外IP：返回 "国家 区域/省份"
+
+        // 海外 IP
         else {
-            if ("0".equals(country)) return "未知";
-            if (!"0".equals(province)) {
-                return country + " " + province;
+
+            if (parts.size() >= 2) {
+
+                return country + " " + parts.get(1);
             }
+
             return country;
         }
+    }
+    private static final Map<String, String> REGION_TRANSLATIONS = Map.ofEntries(
+
+            Map.entry("Khabarovskiy", "哈巴罗夫斯克边疆区"),
+            Map.entry("Moscow", "莫斯科"),
+            Map.entry("California", "加利福尼亚州"),
+            Map.entry("Tokyo", "东京"),
+            Map.entry("Osaka", "大阪"),
+            Map.entry("England", "英格兰"),
+            Map.entry("London", "伦敦"),
+            Map.entry("Singapore", "新加坡"),
+            Map.entry("Hong Kong", "香港"),
+
+            // 国家
+            Map.entry("Russia", "俄罗斯"),
+            Map.entry("United States", "美国"),
+            Map.entry("Japan", "日本"),
+            Map.entry("United Kingdom", "英国")
+    );
+
+    private String translateRegion(String text) {
+
+        if (!StringUtils.hasText(text)) {
+            return text;
+        }
+
+        return REGION_TRANSLATIONS.getOrDefault(text, text);
     }
 }
