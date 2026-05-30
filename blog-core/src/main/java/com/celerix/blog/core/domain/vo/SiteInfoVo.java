@@ -9,7 +9,18 @@ import java.util.Date;
 @AllArgsConstructor
 @NoArgsConstructor
 public class SiteInfoVo {
-    private String siteName;    // 新增：站点名称
+    // 站点配置字段
+    private String siteName;
+    private String siteLogo;
+    private String siteFavicon;
+    private String siteDescription;
+    private String siteKeywords;
+    private String authorName;
+    private String authorIntro;
+    private String icpNumber;
+    private String footerText;
+    private String githubUrl;
+    // 统计字段
     private Long articleCount;
     private Long categoryCount;
     private Long tagCount;

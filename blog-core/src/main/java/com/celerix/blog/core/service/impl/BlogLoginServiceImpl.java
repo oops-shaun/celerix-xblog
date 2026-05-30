@@ -6,23 +6,28 @@ import com.celerix.blog.core.convert.UserConverter;
 import com.celerix.blog.core.domain.ResponseResult;
 import com.celerix.blog.core.domain.dto.BlogUserLoginDto;
 import com.celerix.blog.core.domain.entity.LoginUser;
+import com.celerix.blog.core.domain.entity.User;
 import com.celerix.blog.core.domain.vo.BlogUserLoginVo;
 import com.celerix.blog.core.domain.vo.UserInfoVo;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.event.LoginEvent;
 import com.celerix.blog.core.exception.SystemException;
+import com.celerix.blog.core.mapper.UserMapper;
 import com.celerix.blog.core.service.BlogLoginService;
 import com.celerix.blog.core.utils.*;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
@@ -34,10 +39,12 @@ public class BlogLoginServiceImpl implements BlogLoginService {
     private static final Logger log = LoggerFactory.getLogger(BlogLoginServiceImpl.class);
     private final AuthenticationManager authenticationManager;
     private final JwtUtils jwtUtils;
-    private final RedisCache redisCache; // 假设你封装了 RedisTemplate
+    private final RedisCache redisCache;
     private final UserConverter userConverter;
     private final ApplicationEventPublisher eventPublisher;
     private final HttpServletRequest request;
+    private final UserMapper userMapper;
+    private final PasswordEncoder passwordEncoder;
 
     @Override
     public ResponseResult<?> login(BlogUserLoginDto blogUserLoginDto) {
@@ -126,6 +133,43 @@ public class BlogLoginServiceImpl implements BlogLoginService {
 
         // 登录日志：【发布成功事件】
         eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.LOG_SUCCESS, SystemConstants.LOG_LOGIN_SUCCESS, ip, ua));
+        return ResponseResult.okResult(vo);
+    }
+
+    @Override
+    public ResponseResult<?> register(BlogUserLoginDto blogUserLoginDto) {
+        String username = blogUserLoginDto.getUserName();
+        String ip = IpUtils.getIpAddr(request);
+        String ua = request.getHeader("User-Agent");
+
+        long count = userMapper.selectCount(new LambdaQueryWrapper<User>().eq(User::getUserName, username));
+        if (count > 0) {
+            throw new SystemException(AppHttpCodeEnum.USERNAME_EXIST);
+        }
+
+        User user = new User();
+        user.setUserName(username);
+        user.setPassword(passwordEncoder.encode(blogUserLoginDto.getPassWord()));
+        user.setNickName(username);
+        user.setType(SystemConstants.USER_TYPE_USER);
+        user.setStatus(SystemConstants.STATUS_NORMAL);
+        user.setAvatar("https://oss.example.org/avatar/default-avatar.png");
+
+        try {
+            userMapper.insert(user);
+        } catch (DuplicateKeyException e) {
+            throw new SystemException(AppHttpCodeEnum.USERNAME_EXIST);
+        }
+
+        String userId = user.getId().toString();
+        String jwt = jwtUtils.createJwt(userId);
+        LoginUser loginUser = new LoginUser(user, null);
+        redisCache.setCacheObject(SystemConstants.REDIS_BLOG_LOGIN_KEY + userId, loginUser, 24, TimeUnit.HOURS);
+
+        UserInfoVo userInfoVo = userConverter.usertoUserInfoVo(user);
+        BlogUserLoginVo vo = new BlogUserLoginVo(jwt, userInfoVo);
+
+        eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.LOG_SUCCESS, "注册并登录成功", ip, ua));
         return ResponseResult.okResult(vo);
     }
 

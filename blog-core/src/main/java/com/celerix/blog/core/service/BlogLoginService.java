@@ -7,5 +7,7 @@ public interface BlogLoginService {
 
     ResponseResult<?> login(BlogUserLoginDto blogUserLoginDto);
 
+    ResponseResult<?> register(BlogUserLoginDto blogUserLoginDto);
+
     ResponseResult<?> logout();
 }

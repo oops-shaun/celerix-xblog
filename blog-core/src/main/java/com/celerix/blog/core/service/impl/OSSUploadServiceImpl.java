@@ -46,11 +46,20 @@ public class OSSUploadServiceImpl implements OSSUploadService {
     @Override
     public String uploadArticleImage(MultipartFile image, String articleIdentifier) {
         if (!StringUtils.hasText(articleIdentifier)) {
-            articleIdentifier = "未命名草稿"; // 防止前端未传标题时报错
+            articleIdentifier = "未命名草稿";
         }
-        // 拼接格式: /note/{文章名}/{uuid}.jpg
         String directory = "note/" + articleIdentifier + "/";
         return executeUpload(image, directory);
+    }
+
+    @Override
+    public String uploadSiteLogo(MultipartFile file) {
+        return executeUpload(file, "site/");
+    }
+
+    @Override
+    public String uploadSiteFavicon(MultipartFile file) {
+        return executeUpload(file, "site/");
     }
 
     private String executeUpload(MultipartFile file, String directoryPrefix) {

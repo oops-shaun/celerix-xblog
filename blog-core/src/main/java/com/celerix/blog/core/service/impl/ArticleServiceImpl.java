@@ -73,6 +73,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         articleQuery.eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL);
         articleQuery.eq(Article::getDelFlag, SystemConstants.NOT_DELETED);
         articleQuery.in(Article::getId, articleIds);
+        articleQuery.orderByDesc(Article::getIsTop);
         articleQuery.orderByDesc(Article::getCreateTime);
 
         page(page, articleQuery);
@@ -105,6 +106,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         queryWrapper.eq(Article::getDelFlag, SystemConstants.NOT_DELETED);
         queryWrapper.eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL);
         queryWrapper.eq(Article::getCategoryId, categoryId);
+        queryWrapper.orderByDesc(Article::getIsTop);
         queryWrapper.orderByDesc(Article::getCreateTime);
 
         Page<Article> articlePage = new Page<>(pageNum, pageSize);
@@ -278,6 +280,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         LambdaQueryWrapper<Article> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper
                 .eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL)
+                .orderByDesc(Article::getIsTop)
                 .orderByDesc(Article::getCreateTime);
 
         Page<Article> articlePage = new Page<>(pageNum, pageSize);
@@ -471,6 +474,39 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         if (next != null) {
             articleDetailVo.setNextArticle(convertToNavArticleVo(next));
         }
+
+        Integer viewCount = redisCache.getCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString());
+        if (viewCount != null) {
+            articleDetailVo.setViewCount(viewCount.longValue());
+        }
+
+        return articleDetailVo;
+    }
+
+    @Override
+    public ArticleDetailVo getArticleDetailForAdmin(Long id) {
+        Article article = getById(id);
+
+        if (article == null) {
+            throw new RuntimeException("文章不存在");
+        }
+
+        CompletableFuture<CategoryVo> categoryFuture = CompletableFuture.supplyAsync(() ->
+                categoryService.getCategoryVo(article.getCategoryId())
+        );
+
+        CompletableFuture<List<TagVo>> tagsFuture = CompletableFuture.supplyAsync(() -> {
+            List<Long> articleIds = Collections.singletonList(id);
+            return tagService.getTagsMapByArticleIds(articleIds).getOrDefault(id, Collections.emptyList());
+        });
+
+        CompletableFuture.allOf(categoryFuture, tagsFuture).join();
+
+        ArticleDetailVo articleDetailVo = articleConverter.toDetailVo(article);
+
+        CategoryVo category = categoryFuture.join();
+        articleDetailVo.setCategoryName(category != null ? category.getName() : null);
+        articleDetailVo.setTags(tagsFuture.join());
 
         Integer viewCount = redisCache.getCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString());
         if (viewCount != null) {

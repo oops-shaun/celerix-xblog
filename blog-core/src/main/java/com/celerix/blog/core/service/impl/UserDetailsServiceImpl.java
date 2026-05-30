@@ -49,26 +49,15 @@ public class UserDetailsServiceImpl implements UserDetailsService {
         }
 
         // 3. 查询权限信息
-        // 核心逻辑：这里不需要判断角色是否禁用。
-        // 因为我们在 selectPermsByUserId 的 SQL 里已经加了 r.status = '0'
-        // 如果角色被禁用，这里查出来的 permissions 就是空的，用户登录后看啥都是 403，符合预期。
         Set<String> permissions;
 
-        // 判断是否是后台用户 (根据你的业务，假设 type 1 是前台，0 是后台，或者用常量判断)
-        if (SystemConstants.USER_TYPE_ADMIN.equals(user.getType())) {
-            // 如果是超级管理员 (ID=1)
-            if (SystemConstants.ADMIN_ID.equals(user.getId())) {
-                permissions = Set.of("*:*:*");
-            } else {
-                // 🌟 核心修改点：过滤掉数据库里查出来的空字符串和 null
-                Set<String> perms = menuMapper.selectPermsByUserId(user.getId());
-                permissions = perms.stream()
-                        .filter(p -> p != null && !p.trim().isEmpty())
-                        .collect(Collectors.toSet());
-            }
+        if (SystemConstants.ADMIN_ID.equals(user.getId())) {
+            permissions = Set.of("*:*:*");
         } else {
-            // 前台用户通常没有后台菜单权限
-            permissions = new HashSet<>();
+            Set<String> perms = menuMapper.selectPermsByUserId(user.getId());
+            permissions = perms.stream()
+                    .filter(p -> p != null && !p.trim().isEmpty())
+                    .collect(Collectors.toSet());
         }
 
         // 4. 返回 LoginUser

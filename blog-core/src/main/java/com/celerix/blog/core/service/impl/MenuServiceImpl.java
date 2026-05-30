@@ -68,10 +68,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
 
     @Override
     public Set<Menu> selectTreeSelect() {
-        // 1. 查出所有菜单
-        Set<Menu> menus = new HashSet<>(list());
-        // 2. 构建成树形结构 (复用你之前写的 builderMenuTree 方法)
-        // 注意：selectTreeSelect 通常用于下拉框，不需要很复杂的过滤，查所有正常的即可
+        List<Menu> allMenus = getBaseMapper().selectAllMenus();
+        Set<Menu> menus = new HashSet<>(allMenus);
         return builderMenuTree(menus, 0L);
     }
 

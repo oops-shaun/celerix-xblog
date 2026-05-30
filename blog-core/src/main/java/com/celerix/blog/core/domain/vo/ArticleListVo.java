@@ -44,6 +44,9 @@ public class ArticleListVo {
     //状态
     private String status;
 
+    //置顶
+    private String isTop;
+
     private Date createTime;
 
 

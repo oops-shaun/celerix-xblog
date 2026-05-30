@@ -5,6 +5,7 @@ import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.domain.entity.Article;
 import com.celerix.blog.core.domain.entity.Category;
 import com.celerix.blog.core.domain.entity.Tag;
+import com.celerix.blog.core.domain.entity.SiteConfig;
 import com.celerix.blog.core.domain.vo.SiteInfoVo;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.exception.SystemException;
@@ -12,6 +13,7 @@ import com.celerix.blog.core.mapper.ArticleMapper;
 import com.celerix.blog.core.mapper.CategoryMapper;
 import com.celerix.blog.core.mapper.TagMapper;
 import com.celerix.blog.core.mapper.UserMapper;
+import com.celerix.blog.core.service.SiteConfigService;
 import com.celerix.blog.core.service.SiteStatsService;
 import com.celerix.blog.core.utils.RedisCache;
 import com.celerix.blog.core.utils.SecurityUtils;
@@ -38,6 +40,7 @@ public class SiteStatsServiceImpl implements SiteStatsService {
     private final CategoryMapper categoryMapper;
     private final TagMapper tagMapper;
     private final UserMapper userMapper;
+    private final SiteConfigService siteConfigService;
 
     @Value("${xblog.launch-date}")
     private String launchDateStr;
@@ -46,8 +49,22 @@ public class SiteStatsServiceImpl implements SiteStatsService {
     public SiteInfoVo getSiteInfo() {
         SiteInfoVo vo = new SiteInfoVo();
 
-        String siteName = redisCache.getCacheObject(SystemConstants.REDIS_SITE_NAME_KEY);
+        // 从 SiteConfig 读取站点配置（数据库持久化 + Redis 缓存）
+        SiteConfig siteConfig = siteConfigService.getSiteConfig();
+        String siteName = siteConfig.getSiteName();
+        if (siteName == null || siteName.isEmpty()) {
+            siteName = redisCache.getCacheObject(SystemConstants.REDIS_SITE_NAME_KEY);
+        }
         vo.setSiteName(siteName != null ? siteName : "个人博客");
+        vo.setSiteLogo(siteConfig.getSiteLogo());
+        vo.setSiteFavicon(siteConfig.getSiteFavicon());
+        vo.setSiteDescription(siteConfig.getSiteDescription());
+        vo.setSiteKeywords(siteConfig.getSiteKeywords());
+        vo.setAuthorName(siteConfig.getAuthorName());
+        vo.setAuthorIntro(siteConfig.getAuthorIntro());
+        vo.setIcpNumber(siteConfig.getIcpNumber());
+        vo.setFooterText(siteConfig.getFooterText());
+        vo.setGithubUrl(siteConfig.getGithubUrl());
 
         // 1. 基础内容统计 (文章/分类/标签)
         Map<String, String> statsMap = redisCache.getCacheMap(SystemConstants.REDIS_SITE_STATS_KEY);

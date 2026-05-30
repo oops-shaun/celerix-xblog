@@ -47,7 +47,7 @@ public class ArticleController {
             @Parameter(description = "文章 ID", required = true)
             @PathVariable Long articleId
     ) {
-        return ResponseResult.okResult(articleService.getArticleDetail(articleId));
+        return ResponseResult.okResult(articleService.getArticleDetailForAdmin(articleId));
     }
 
     @Operation(summary = "添加文章")

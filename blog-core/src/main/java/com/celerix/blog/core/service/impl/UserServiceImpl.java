@@ -98,18 +98,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .update();
 
         if (updateSuccess) {
-            // 2. 只有更新成功了，才去处理 Redis
-            String redisKey = SystemConstants.REDIS_BLOG_LOGIN_KEY + userId;
-            LoginUser loginUser = redisCache.getCacheObject(redisKey);
-
-            if (loginUser != null) {
-                User fullUser = getById(userId);
-                loginUser.setUser(fullUser);
-                long expire = redisCache.getExpire(redisKey);
-                if (expire > 0) {
-                    redisCache.setCacheObject(redisKey, loginUser, (int) expire, TimeUnit.SECONDS);
-                } else {
-                    redisCache.setCacheObject(redisKey, loginUser, 24, TimeUnit.HOURS);
+            // 2. 同步更新双端 Redis 会话中的用户信息
+            User fullUser = getById(userId);
+            for (String prefix : new String[]{SystemConstants.REDIS_BLOG_LOGIN_KEY, SystemConstants.REDIS_ADMIN_LOGIN_KEY}) {
+                String redisKey = prefix + userId;
+                LoginUser loginUser = redisCache.getCacheObject(redisKey);
+                if (loginUser != null) {
+                    loginUser.setUser(fullUser);
+                    long expire = redisCache.getExpire(redisKey);
+                    if (expire > 0) {
+                        redisCache.setCacheObject(redisKey, loginUser, (int) expire, TimeUnit.SECONDS);
+                    } else {
+                        redisCache.setCacheObject(redisKey, loginUser, 24, TimeUnit.HOURS);
+                    }
                 }
             }
             return true;

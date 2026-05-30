@@ -33,4 +33,16 @@ public class UploadController {
             @RequestParam("title") String title) {
         return ResponseResult.okResult(ossUploadService.uploadArticleImage(image, title));
     }
+
+    @PostMapping("/site-logo")
+    @SystemLog(businessName = "上传站点Logo")
+    public ResponseResult<?> uploadSiteLogo(@RequestParam("file") MultipartFile file) {
+        return ResponseResult.okResult(ossUploadService.uploadSiteLogo(file));
+    }
+
+    @PostMapping("/site-favicon")
+    @SystemLog(businessName = "上传站点Favicon")
+    public ResponseResult<?> uploadSiteFavicon(@RequestParam("file") MultipartFile file) {
+        return ResponseResult.okResult(ossUploadService.uploadSiteFavicon(file));
+    }
 }

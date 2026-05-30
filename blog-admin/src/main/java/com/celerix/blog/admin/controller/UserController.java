@@ -3,7 +3,9 @@ package com.celerix.blog.admin.controller;
 import com.celerix.blog.core.domain.ResponseResult;
 import com.celerix.blog.core.domain.dto.AddUserDto;
 import com.celerix.blog.core.domain.dto.ChangeUserStatusDto;
+import com.celerix.blog.core.domain.dto.UpdatePwdDto;
 import com.celerix.blog.core.domain.dto.UpdateUserDto;
+import com.celerix.blog.core.domain.dto.UpdateUserInfoDto;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.service.UserService;
 
@@ -102,6 +104,28 @@ public class UserController {
             @RequestBody @Validated ChangeUserStatusDto changeUserStatusDto
     ) {
         return userService.changeUserStatus(changeUserStatusDto)
+                ? ResponseResult.okResult()
+                : ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR);
+    }
+
+    @Operation(summary = "获取当前登录用户个人信息")
+    @GetMapping("/profile")
+    public ResponseResult<?> profile() {
+        return ResponseResult.okResult(userService.userInfo());
+    }
+
+    @Operation(summary = "修改当前登录用户个人信息")
+    @PutMapping("/profile")
+    public ResponseResult<?> updateProfile(@RequestBody @Validated UpdateUserInfoDto dto) {
+        return userService.updateUserInfo(dto)
+                ? ResponseResult.okResult()
+                : ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR);
+    }
+
+    @Operation(summary = "修改当前登录用户密码")
+    @PutMapping("/profile/password")
+    public ResponseResult<?> updatePassword(@RequestBody @Validated UpdatePwdDto dto) {
+        return userService.updatePassword(dto)
                 ? ResponseResult.okResult()
                 : ResponseResult.errorResult(AppHttpCodeEnum.SYSTEM_ERROR);
     }

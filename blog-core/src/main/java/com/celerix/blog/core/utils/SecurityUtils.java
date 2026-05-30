@@ -43,4 +43,13 @@ public class SecurityUtils {
     public static boolean isAdmin(Long userId) {
         return userId != null && 1L == userId;
     }
+
+    /**
+     * 判断当前用户是否拥有指定权限标识
+     */
+    public static boolean hasPermission(String permission) {
+        LoginUser loginUser = getLoginUser();
+        return loginUser.getPermissions() != null && loginUser.getPermissions().contains(permission);
+    }
+
 }

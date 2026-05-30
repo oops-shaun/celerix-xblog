@@ -31,6 +31,8 @@ public interface ArticleService extends IService<Article> {
 
     ArticleDetailVo getArticleDetail(Long id);
 
+    ArticleDetailVo getArticleDetailForAdmin(Long id);
+
     List<HotArticleVo> getHotArticleList();
 
     PageVo articleListByTagId(Long tagId, Integer pageNum, Integer pageSize);
