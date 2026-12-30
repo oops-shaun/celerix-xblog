@@ -1,0 +1,2 @@
+# 部署时显式启用 prod。原有连接参数和凭据仍由 application.yaml 和服务器环境提供。
+mybatis-plus.configuration.log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl

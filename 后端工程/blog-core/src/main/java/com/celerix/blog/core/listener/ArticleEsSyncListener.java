@@ -15,6 +15,7 @@ import com.celerix.blog.core.service.CategoryService;
 import com.celerix.blog.core.service.TagService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -26,6 +27,7 @@ import java.util.stream.Collectors;
 
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "xblog.search-enabled", matchIfMissing = true)
 @RequiredArgsConstructor
 public class ArticleEsSyncListener {
 

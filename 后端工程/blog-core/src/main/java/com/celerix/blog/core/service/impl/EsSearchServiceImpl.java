@@ -7,7 +7,10 @@ import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.document.ArticleEsDoc;
 import com.celerix.blog.core.service.EsSearchService;
 import com.celerix.blog.core.utils.RedisCache;
+import com.celerix.blog.core.enums.AppHttpCodeEnum;
+import com.celerix.blog.core.exception.SystemException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.elasticsearch.client.elc.NativeQuery;
@@ -31,10 +34,17 @@ public class EsSearchServiceImpl implements EsSearchService {
     private final ElasticsearchOperations elasticsearchOperations;
     private final RedisCache redisCache;
 
+    @Value("${xblog.search-enabled:true}")
+    private boolean searchEnabled;
+
     @Override
     public PageVo<ArticleSearchVo> searchArticle(String keyword, Integer pageNum, Integer pageSize) {
         if (!StringUtils.hasText(keyword)) {
             return new PageVo<>(new ArrayList<>(), 0L);
+        }
+
+        if (!searchEnabled) {
+            throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "轻量环境未启用搜索，请启动完整环境");
         }
 
         // 1. 设置高亮字段与规则

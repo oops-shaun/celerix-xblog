@@ -21,6 +21,7 @@ public class R2Config {
     private String bucket;
     private String endpoint;
     private String domain;
+    private boolean localStorage;
 
     @Bean
     public S3Client s3Client() {
@@ -28,6 +29,7 @@ public class R2Config {
         return S3Client.builder()
                 .credentialsProvider(StaticCredentialsProvider.create(credentials))
                 .endpointOverride(URI.create(endpoint))
+                .forcePathStyle(localStorage)
                 // Cloudflare R2 的 Region 必须设置为 auto
                 .region(Region.of("auto"))
                 .build();

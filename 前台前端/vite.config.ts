@@ -35,7 +35,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:8888',
+        target: 'http://127.0.0.1:' + (process.env.XBLOG_API_PORT || '8888'),
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, '') // 这样你的 axios 请求 baseURL 填 /api 即可
       }

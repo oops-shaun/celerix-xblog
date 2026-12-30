@@ -32,6 +32,14 @@ public class SiteConfigServiceImpl implements SiteConfigService {
     private final R2Config r2Config;
 
     @Override
+    public String imageUrl(String key) {
+        if (r2Config.isLocalStorage()) {
+            return r2Config.getEndpoint() + "/" + r2Config.getBucket() + "/" + key;
+        }
+        return SiteConfigService.super.imageUrl(key);
+    }
+
+    @Override
     public SiteConfig getSiteConfig() {
         SiteConfig config = redisCache.getCacheObject(SystemConstants.REDIS_SITE_CONFIG_KEY);
         if (config == null) {

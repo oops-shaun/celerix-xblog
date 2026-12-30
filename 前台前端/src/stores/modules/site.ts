@@ -44,6 +44,7 @@ export const useSiteStore = defineStore('site', () => {
     }
 
     const imageUrl = (path: string) => {
+        if (siteInfo.value.imageBaseUrl) return siteInfo.value.imageBaseUrl + path
         const host = siteInfo.value.imageDomain
         return host ? 'https://' + host + '/' + path : ''
     }

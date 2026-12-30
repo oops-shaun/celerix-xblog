@@ -36,7 +36,7 @@ export default defineConfig({
     port: 5174,
     proxy: {
       '/prod-api': {
-        target: 'http://127.0.0.1:7777',
+        target: 'http://127.0.0.1:' + (process.env.XBLOG_API_PORT || '7777'),
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/prod-api/, '')
       }

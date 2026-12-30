@@ -59,6 +59,7 @@ public class SiteStatsServiceImpl implements SiteStatsService {
         vo.setSiteName(siteName != null ? siteName : "个人博客");
         vo.setSiteLogo(siteConfig.getSiteLogo());
         vo.setImageDomain(siteConfig.getImageDomain());
+        vo.setImageBaseUrl(siteConfigService.imageUrl(""));
         vo.setSiteFavicon(siteConfig.getSiteFavicon());
         vo.setSiteDescription(siteConfig.getSiteDescription());
         vo.setSiteKeywords(siteConfig.getSiteKeywords());

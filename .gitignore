@@ -1,0 +1,16 @@
+# 本机配置、密钥与临时数据
+.env*
+!.env.example
+/.xblog/
+*.pem
+*.key
+*.p12
+*.jks
+*.log
+__pycache__/
+*.pyc
+node_modules/
+dist/
+target/
+/releases/
+/backups/

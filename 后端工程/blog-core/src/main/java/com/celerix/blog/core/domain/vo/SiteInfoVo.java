@@ -13,6 +13,7 @@ public class SiteInfoVo {
     private String siteName;
     private String siteLogo;
     private String imageDomain;
+    private String imageBaseUrl;
     private String siteFavicon;
     private String siteDescription;
     private String siteKeywords;
