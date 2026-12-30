@@ -1,0 +1,213 @@
+# =========================
+# 自定义项目配置
+# =========================
+xblog:
+  launch-date: "${XB_LAUNCH_DATE:2026-01-01}"
+  site-url: ${XB_SITE_URL:https://blog.example.com}
+
+
+# =========================
+# 服务配置
+# =========================
+server:
+  port: 8888
+
+  # 保证更新重启时，旧请求处理完再断开连接
+  shutdown: graceful
+  # 告诉 Spring Boot 解析 Nginx 转发过来的真实 IP
+  forward-headers-strategy: native
+
+
+# =========================
+# Spring 配置
+# =========================
+spring:
+
+  # 优雅停机
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+  # =========================
+  # 数据源配置 MySQL + HikariCP
+  # =========================
+  datasource:
+    username: ${DB_USERNAME:devuser}
+    password: ${DB_PASSWORD}
+    url: jdbc:mysql://127.0.0.1:3306/xblog_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&useSSL=false&tcpKeepAlive=true&connectTimeout=10000&socketTimeout=60000&allowPublicKeyRetrieval=true
+
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+    hikari:
+
+      # 连接池基础配置
+      minimum-idle: 2
+      maximum-pool-size: 20
+
+      # 【核心修复 2】
+      # 退回默认的宽容建连时间 30 秒
+      # 给公网/远程数据库充足的握手时间
+      connection-timeout: 30000
+
+      # 【核心修复 3】
+      # 终极防掉线：连接最大寿命 4 分钟
+      # 在云防火墙主动断开前提前更换连接
+      max-lifetime: 240000
+
+      # 【核心修复 4】
+      # 高频探活：每 1 分钟心跳
+      keepalive-time: 60000
+
+      # 闲置连接回收
+      idle-timeout: 120000
+
+  # =========================
+  # Redis 配置
+  # SpringBoot 3.x 层级
+  # =========================
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: ${REDIS_PASSWORD}
+
+      # 生产置0，测试置2，本地开发置1，UAT/预发布置3
+      database: 0
+
+      # 【优化】
+      # Redis 应快速失败，避免长时间阻塞
+      timeout: 3s
+
+      lettuce:
+
+        shutdown-timeout: 200ms
+
+        pool:
+          enabled: true
+
+          # 最大连接数
+          max-active: 20
+
+          # 最大空闲连接
+          max-idle: 10
+
+          # 最小空闲连接
+          min-idle: 5
+
+          # 获取连接最大等待时间
+          max-wait: 1s
+
+  # =========================
+  # 文件上传配置
+  # =========================
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 20MB
+
+  # =========================
+  # Elasticsearch 配置
+  # =========================
+  elasticsearch:
+    uris: http://127.0.0.1:9200
+
+    # 生产环境通常有密码
+    username: ${ES_USERNAME:elastic}
+    password: ${ES_PASSWORD}
+
+    connection-timeout: 3s
+    socket-timeout: 10s
+
+  # =========================================================
+  # Jackson JSON 配置
+  # =========================================================
+  jackson:
+
+    # 统一时间格式
+    date-format: yyyy-MM-dd HH:mm:ss
+
+    # 时区配置
+    time-zone: Asia/Shanghai
+
+# =========================
+# MyBatis Plus 配置
+# =========================
+mybatis-plus:
+
+  configuration:
+
+    # SQL 日志
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+  global-config:
+    db-config:
+
+      # 逻辑删除
+      logic-delete-field: delFlag
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+      # 主键策略
+      id-type: auto
+
+
+# =========================
+# JWT 配置
+# =========================
+jwt:
+
+  # Base64 编码密钥
+  secret: ${JWT_SECRET}
+
+  # 1 小时过期
+  expiration-ms: 3600000
+
+
+# =========================
+# 日志配置
+# =========================
+logging:
+  level:
+    root: info
+    # 开发环境开启 debug
+    # 生产建议改为 info
+    com.celerix: info
+
+    # SQL 性能监控（可选）
+    # com.baomidou.mybatisplus: debug
+
+  pattern:
+    console: "%clr(%d{yyyy-MM-dd HH:mm:ss}){faint} %clr(%-5p) %clr(%logger{36}){cyan} - %m%n"
+
+
+# =========================
+# 对象存储 OSS / Cloudflare R2
+# =========================
+oss:
+
+  # R2 Access Key
+  access-key: ${OSS_ACCESS_KEY}
+
+  # R2 Secret Key
+  secret-key: ${OSS_SECRET_KEY}
+
+  # 存储桶名称
+  bucket: ${OSS_BUCKET:xblog-images}
+
+  # 自定义访问域名
+  domain: ${OSS_DOMAIN:https://oss.example.com/}
+
+  # Cloudflare R2 Endpoint
+  endpoint: ${OSS_ENDPOINT}
+
+# =========================
+# SpringDoc / Swagger 配置
+# =========================
+springdoc:
+
+  # 关闭 OpenAPI 文档
+  api-docs:
+    enabled: false
+
+  # 关闭 Swagger UI
+  swagger-ui:
+    enabled: false

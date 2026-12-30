@@ -1,0 +1,255 @@
+# =========================================================
+# XBlog 项目配置
+# =========================================================
+xblog:
+  launch-date: "${XB_LAUNCH_DATE:2026-01-01}"
+
+
+# =========================================================
+# 服务配置
+# =========================================================
+server:
+  port: 7777
+
+  # 优雅停机，防止重启时中断正在处理的请求
+  shutdown: graceful
+  # 告诉 Spring Boot 解析 Nginx 转发过来的真实 IP
+  forward-headers-strategy: native
+
+
+# =========================================================
+# Spring 配置
+# =========================================================
+spring:
+
+  # =========================================================
+  # 生命周期管理
+  # =========================================================
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+
+  # =========================================================
+  # Elasticsearch 配置
+  # =========================================================
+  elasticsearch:
+    uris: http://127.0.0.1:9200
+
+    # 生产环境通常有密码
+    username: ${ES_USERNAME:elastic}
+    password: ${ES_PASSWORD}
+
+    connection-timeout: 3s
+    socket-timeout: 10s
+
+
+  # =========================================================
+  # MySQL 数据源配置
+  # =========================================================
+  datasource:
+    username: ${DB_USERNAME:devuser}
+    password: ${DB_PASSWORD}
+
+    # 【重要优化】
+    # 1. rewriteBatchedStatements=true
+    #    开启真正批量插入（性能提升关键）
+    #
+    # 2. autoReconnect=true
+    #    已移除（HikariCP 不推荐）
+    #
+    # 3. useSSL=false
+    #    显式关闭 SSL 警告
+    url: jdbc:mysql://127.0.0.1:3306/xblog_db?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&rewriteBatchedStatements=true&useSSL=false&tcpKeepAlive=true&connectTimeout=10000&socketTimeout=60000&allowPublicKeyRetrieval=true
+
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+    # =========================================================
+    # HikariCP 连接池配置
+    # =========================================================
+    hikari:
+
+      # 连接池基础配置
+      minimum-idle: 2
+      maximum-pool-size: 20
+
+      # 【核心修复 2】
+      # 退回默认宽容建连时间 30 秒
+      connection-timeout: 30000
+
+      # 【核心修复 3】
+      # 连接最大生命周期 4 分钟
+      max-lifetime: 240000
+
+      # 【核心修复 4】
+      # 高频探活（1 分钟）
+      keepalive-time: 60000
+
+      # 闲置连接回收
+      idle-timeout: 120000
+
+
+  # =========================================================
+  # Redis 配置
+  # =========================================================
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: ${REDIS_PASSWORD}
+
+      database: 0
+
+      # 【优化】
+      # Redis 应快速失败，避免长时间阻塞
+      timeout: 3s
+
+      lettuce:
+
+        shutdown-timeout: 200ms
+
+        pool:
+          enabled: true
+
+          # 最大连接数
+          max-active: 20
+
+          # 最大空闲连接
+          max-idle: 10
+
+          # 最小空闲连接
+          min-idle: 5
+
+          # 获取连接最大等待时间
+          max-wait: 1s
+
+
+  # =========================================================
+  # 文件上传配置
+  # =========================================================
+  servlet:
+    multipart:
+
+      # 【建议】
+      # 现代手机图片通常较大
+      max-file-size: 10MB
+      max-request-size: 20MB
+
+
+  # =========================================================
+  # Jackson JSON 配置
+  # =========================================================
+  jackson:
+
+    # 统一时间格式
+    date-format: yyyy-MM-dd HH:mm:ss
+
+    # 时区配置
+    time-zone: Asia/Shanghai
+
+
+# =========================================================
+# MyBatis Plus 配置
+# =========================================================
+mybatis-plus:
+
+  configuration:
+
+    # 【警告】
+    # 生产环境禁止使用 StdOutImpl
+    #
+    # 建议：
+    # 1. 开发环境保留
+    # 2. 生产环境改为 Slf4jImpl
+    # 3. 或直接删除该配置
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+    # 开启下划线转驼峰
+    map-underscore-to-camel-case: true
+
+  global-config:
+    db-config:
+
+      # =====================================================
+      # 逻辑删除配置
+      # =====================================================
+      logic-delete-field: delFlag
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+      # =====================================================
+      # 主键策略
+      # =====================================================
+      #
+      # 【建议】
+      # 如果不是数据库强制自增：
+      # 推荐使用 assign_id（雪花算法）
+      #
+      # 优点：
+      # 1. save() 前即可获得 ID
+      # 2. 更适合分布式架构
+      id-type: auto
+
+
+# =========================================================
+# JWT 配置
+# =========================================================
+jwt:
+
+  # 【安全警告】
+  # 密钥不要明文写死
+  # 建议放环境变量或启动参数
+  secret: ${JWT_SECRET}
+
+  # Token 过期时间（7 天）
+  expiration-ms: 60480000
+
+
+# =========================================================
+# 日志配置
+# =========================================================
+logging:
+
+  level:
+    root: info
+
+    # 开发环境开启 debug
+    # 生产建议改为 info
+    com.celerix: info
+
+    # SQL 性能监控（可选）
+    # com.baomidou.mybatisplus: debug
+
+
+# =========================================================
+# OSS / Cloudflare R2 配置
+# =========================================================
+oss:
+
+  # R2 Access Key
+  access-key: ${OSS_ACCESS_KEY}
+
+  # R2 Secret Key
+  secret-key: ${OSS_SECRET_KEY}
+
+  # 存储桶名称
+  bucket: ${OSS_BUCKET:xblog-images}
+
+  # 自定义访问域名
+  domain: ${OSS_DOMAIN:https://oss.example.com/}
+
+  # Cloudflare R2 Endpoint
+  endpoint: ${OSS_ENDPOINT}
+
+
+# =========================================================
+# Swagger / SpringDoc 配置
+# =========================================================
+springdoc:
+
+  # 关闭 OpenAPI 文档
+  api-docs:
+    enabled: false
+
+  # 关闭 Swagger UI
+  swagger-ui:
+    enabled: false
