@@ -2,6 +2,7 @@ package com.celerix.blog.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.celerix.blog.core.constants.SystemConstants;
+import com.celerix.blog.core.domain.dto.UpdateSiteConfigDto;
 import com.celerix.blog.core.domain.entity.Article;
 import com.celerix.blog.core.domain.entity.Category;
 import com.celerix.blog.core.domain.entity.Tag;
@@ -57,6 +58,7 @@ public class SiteStatsServiceImpl implements SiteStatsService {
         }
         vo.setSiteName(siteName != null ? siteName : "个人博客");
         vo.setSiteLogo(siteConfig.getSiteLogo());
+        vo.setImageDomain(siteConfig.getImageDomain());
         vo.setSiteFavicon(siteConfig.getSiteFavicon());
         vo.setSiteDescription(siteConfig.getSiteDescription());
         vo.setSiteKeywords(siteConfig.getSiteKeywords());
@@ -68,7 +70,9 @@ public class SiteStatsServiceImpl implements SiteStatsService {
 
         // 1. 基础内容统计 (文章/分类/标签)
         Map<String, String> statsMap = redisCache.getCacheMap(SystemConstants.REDIS_SITE_STATS_KEY);
-        if (statsMap == null || statsMap.isEmpty()) {
+        if (statsMap == null || statsMap.get(SystemConstants.STATS_ARTICLE_COUNT) == null
+                || statsMap.get(SystemConstants.STATS_TAG_COUNT) == null
+                || statsMap.get(SystemConstants.STATS_CATEGORY_COUNT) == null) {
             statsMap = new HashMap<>();
             long articleCount = articleMapper.selectCount(new LambdaQueryWrapper<Article>()
                     .eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL));
@@ -80,6 +84,7 @@ public class SiteStatsServiceImpl implements SiteStatsService {
             statsMap.put(SystemConstants.STATS_CATEGORY_COUNT, String.valueOf(categoryCount));
             statsMap.put(SystemConstants.STATS_TAG_COUNT, String.valueOf(tagCount));
             redisCache.setCacheMap(SystemConstants.REDIS_SITE_STATS_KEY, statsMap);
+            redisCache.expire(SystemConstants.REDIS_SITE_STATS_KEY, 24 * 60 * 60);
         }
         vo.setArticleCount(Long.valueOf(statsMap.get(SystemConstants.STATS_ARTICLE_COUNT)));
         vo.setTagCount(Long.valueOf(statsMap.get(SystemConstants.STATS_TAG_COUNT)));
@@ -89,7 +94,7 @@ public class SiteStatsServiceImpl implements SiteStatsService {
         vo.setUserCount(userMapper.selectCount(null));
 
         // 3. 访问量统计
-        Integer totalViews = redisCache.getCacheObject(SystemConstants.REDIS_SITE_TOTAL_VIEWS);
+        Number totalViews = redisCache.getCacheObject(SystemConstants.REDIS_SITE_TOTAL_VIEWS);
         vo.setTotalViews(totalViews != null ? totalViews.longValue() : 0L);
 
         String uvKey = "site:uv:" + LocalDate.now().toString();
@@ -103,8 +108,7 @@ public class SiteStatsServiceImpl implements SiteStatsService {
         // 🌟 按更新时间倒序，准确反映最后更新状态
         Article lastArticle = articleMapper.selectOne(new LambdaQueryWrapper<Article>()
                 .eq(Article::getStatus, SystemConstants.ARTICLE_STATUS_NORMAL)
-                .orderByDesc(Article::getUpdateTime)
-                .last("LIMIT 1"));
+                .last("ORDER BY COALESCE(update_time, create_time) DESC, id DESC LIMIT 1"));
 
         if (lastArticle != null) {
             vo.setLastUpdateTime(lastArticle.getUpdateTime() != null ? lastArticle.getUpdateTime() : lastArticle.getCreateTime());
@@ -149,6 +153,8 @@ public class SiteStatsServiceImpl implements SiteStatsService {
         if (!SecurityUtils.isAdmin(userId)) {
             throw new SystemException(AppHttpCodeEnum.NO_OPERATOR_AUTH);
         }
-        redisCache.setCacheObject(SystemConstants.REDIS_SITE_NAME_KEY, siteName);
+        UpdateSiteConfigDto dto = new UpdateSiteConfigDto();
+        dto.setSiteName(siteName);
+        siteConfigService.updateSiteConfig(dto);
     }
 }

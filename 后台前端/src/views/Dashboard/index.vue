@@ -16,7 +16,7 @@
               <span class="info-label">站点名称：</span>
               <div class="site-name-editor">
                 <span class="site-name-text">{{ siteStats?.siteName || '个人博客' }}</span>
-                <n-button v-if="userStore.permissions.includes('system:settings:list')" text type="primary" size="small" @click="$router.push({ name: 'settings' })">
+                <n-button v-if="userStore.can('system:settings:list') && (userStore.can('system:settings:query') || userStore.can('system:settings:edit'))" text type="primary" size="small" @click="$router.push({ name: 'settings' })">
                   <template #icon>
                     <n-icon><CreateOutline /></n-icon>
                   </template>
@@ -138,7 +138,7 @@ const fetchSystemRoles = async () => {
 
 onMounted(() => {
   fetchStats()
-  fetchSystemRoles()
+  if (userStore.can('system:role:list')) fetchSystemRoles()
 })
 
 const formatRole = (roleKey: string) => {

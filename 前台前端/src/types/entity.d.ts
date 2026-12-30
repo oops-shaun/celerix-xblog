@@ -105,6 +105,7 @@ export interface AddCommentDto {
 
 // src/types/entity.d.ts (只修改 SiteInfoVo 部分)
 export interface SiteInfoVo {
+    imageDomain: string
     siteName: string;
     siteLogo?: string;
     siteFavicon?: string;

@@ -34,10 +34,10 @@
     <n-card :bordered="false" class="table-card">
       <div class="table-toolbar">
         <n-space>
-          <n-button type="primary" @click="handleAdd">
+          <n-button v-if="can('system:user:add')" type="primary" @click="handleAdd">
             <template #icon><n-icon :component="AddOutline" /></template>新增用户
           </n-button>
-          <n-button type="error" :disabled="checkedRowKeys.length === 0" @click="handleBatchDelete">
+          <n-button v-if="can('system:user:remove')" type="error" :disabled="checkedRowKeys.length === 0" @click="handleBatchDelete">
             <template #icon><n-icon :component="TrashOutline" /></template>批量删除
           </n-button>
         </n-space>
@@ -104,7 +104,7 @@
               </n-form-item>
             </n-grid-item>
 
-            <n-grid-item>
+            <n-grid-item v-if="isSuperAdmin">
               <n-form-item label="分配角色" path="roleIds">
                 <n-select
                     v-model:value="formModel.roleIds"
@@ -162,7 +162,8 @@ import { useUserStore } from '@/stores/modules/user'
 const message = useMessage()
 const dialog = useDialog()
 const userStore = useUserStore()
-const isSuperAdmin = computed(() => userStore.userInfo?.id === 1)
+const { can } = userStore
+const isSuperAdmin = computed(() => userStore.isSuperAdmin)
 const defaultAvatar = 'https://cdn.pixabay.com/photo/2015/10/05/22/37/blank-profile-picture-973460_1280.png'
 
 const loading = ref(false)
@@ -212,6 +213,7 @@ const getList = async () => {
 }
 
 const getRoleOptions = async () => {
+  if (!isSuperAdmin.value) return
   const res = await listRoleApi({ pageNum: 1, pageSize: 1000, status: '0' })
   if (res.code === 200) { roleOptions.value = res.data.rows }
 }
@@ -374,13 +376,13 @@ const columns: DataTableColumns<User> = [
   { title: '头像', key: 'avatar', width: 80, align: 'center', render: (row) => h(NAvatar, { round: true, size: 'medium', src: row.avatar || defaultAvatar, renderFallback: () => h(NIcon, null, { default: () => h(PersonOutline) }) }) },
   { title: '账号', key: 'userName' },
   { title: '昵称', key: 'nickName' },
-  { title: '状态', key: 'status', width: 100, align: 'center', render: (row) => h(NSwitch, { value: row.status === '0', onUpdateValue: (v: boolean) => handleStatusChange(row, v) }) },
+  { title: '状态', key: 'status', width: 100, align: 'center', render: (row) => h(NSwitch, { disabled: !can('system:user:edit'), value: row.status === '0', onUpdateValue: (v: boolean) => handleStatusChange(row, v) }) },
   { title: '最后登录IP', key: 'loginIp', width: 150, ellipsis: { tooltip: true } },
   { title: '最后登录时间', key: 'loginDate', width: 170 },
   { title: '创建时间', key: 'createTime', width: 180 },
   { title: '操作', key: 'actions', width: 160, align: 'center', render: (row) => h(NSpace, { justify: 'center' }, () => [
-      h(NButton, { size: 'small', quaternary: true, type: 'info', onClick: () => handleEdit(row) }, () => '修改'),
-      h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, () => '删除')
+      (isSuperAdmin.value || row.id === userStore.userInfo?.id) && can('system:user:edit') && h(NButton, { size: 'small', quaternary: true, type: 'info', onClick: () => handleEdit(row) }, () => '修改'),
+      can('system:user:remove') && h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, () => '删除')
     ])}
 ]
 

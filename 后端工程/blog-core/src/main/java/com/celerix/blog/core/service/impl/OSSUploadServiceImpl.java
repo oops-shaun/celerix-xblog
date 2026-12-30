@@ -3,6 +3,7 @@ package com.celerix.blog.core.service.impl;
 import com.celerix.blog.core.config.R2Config;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.exception.SystemException;
+import com.celerix.blog.core.service.SiteConfigService;
 import com.celerix.blog.core.service.OSSUploadService;
 import com.celerix.blog.core.utils.PathUtils;
 import com.celerix.blog.core.utils.SecurityUtils;
@@ -28,6 +29,7 @@ import java.util.function.Function;
 public class OSSUploadServiceImpl implements OSSUploadService {
 
     private final R2Config r2Config;
+    private final SiteConfigService siteConfigService;
     private final S3Client s3Client;
     // 允许的图片后缀常量
     private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(".png", ".jpg", ".jpeg");
@@ -66,7 +68,7 @@ public class OSSUploadServiceImpl implements OSSUploadService {
         // 1. 提取并校验后缀 (原有安全逻辑)
         String extension = extractAndValidateExtension(file.getOriginalFilename());
         // 2. 校验文件真实内容 (防伪造文件头绕过)
-        validateImageMagicBytes(file);
+        validateImageMagicBytes(file, extension);
         // 3. 生成安全文件名
         String safeFilename = UUID.randomUUID().toString().replace("-", "") + extension;
         // 4. 最终 OSS 的 Key
@@ -93,7 +95,7 @@ public class OSSUploadServiceImpl implements OSSUploadService {
     /**
      * 魔数 (Magic Bytes) 校验，防止将恶意脚本改后缀名为 .png 绕过检查
      */
-    private void validateImageMagicBytes(MultipartFile file) {
+    private void validateImageMagicBytes(MultipartFile file, String extension) {
         try (InputStream is = file.getInputStream()) {
             byte[] header = new byte[4];
             int read = is.read(header, 0, 4);
@@ -103,7 +105,9 @@ public class OSSUploadServiceImpl implements OSSUploadService {
 
             String hexHeader = bytesToHex(header).toUpperCase();
             // JPEG 以 FFD8FF 开头, PNG 以 89504E47 开头
-            if (!hexHeader.startsWith("FFD8FF") && !hexHeader.startsWith("89504E47")) {
+            boolean matches = ".png".equals(extension)
+                    ? hexHeader.equals("89504E47") : hexHeader.startsWith("FFD8FF");
+            if (!matches) {
                 log.warn("检测到非法的图片文件头上传尝试: {}", hexHeader);
                 throw new SystemException(AppHttpCodeEnum.UPLOAD_IMG_FILE_TYPE_ERROR);
             }
@@ -132,6 +136,7 @@ public class OSSUploadServiceImpl implements OSSUploadService {
     }
 
     private String doUploadToR2(MultipartFile file, String key, String extension) {
+        String url = siteConfigService.imageUrl(key);
         try (InputStream inputStream = file.getInputStream()) {
 
             // 核心修复点：丢弃前端传入的 file.getContentType()，强制由后端根据安全后缀推断
@@ -147,12 +152,7 @@ public class OSSUploadServiceImpl implements OSSUploadService {
 
             log.info("R2 OSS Upload Success. Key: {}", key);
 
-            String domain = r2Config.getDomain();
-            if (!domain.endsWith("/")) {
-                domain = domain + "/";
-            }
-            return domain + key;
-
+            return url;
         } catch (Exception ex) {
             log.error("R2 OSS Upload Exception. Key: {}", key, ex);
             throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "文件上传失败");

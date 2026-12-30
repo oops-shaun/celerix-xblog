@@ -16,7 +16,9 @@ import com.celerix.blog.core.domain.vo.TagVo;
 import com.celerix.blog.core.mapper.ArticleTagMapper;
 import com.celerix.blog.core.mapper.TagMapper;
 import com.celerix.blog.core.service.TagService;
+import com.celerix.blog.core.event.ArticleSyncEvent;
 import com.celerix.blog.core.utils.RedisCache;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +29,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -39,6 +40,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
 
     private final TagConverter tagConverter;
     private final RedisCache redisCache;
+    private final ApplicationEventPublisher eventPublisher;
     private final ArticleTagMapper articleTagMapper;
 
     @Override
@@ -74,8 +76,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
         List<TagVo> tagVoList = tagConverter.toTagVoList(tagList);
 
         if (!tagVoList.isEmpty()) {
-            redisCache.setCacheList(SystemConstants.REDIS_TAG_LIST_KEY, tagVoList);
-            redisCache.expire(SystemConstants.REDIS_TAG_LIST_KEY, 24, TimeUnit.HOURS);
+            redisCache.setCacheList(SystemConstants.REDIS_TAG_LIST_KEY, tagVoList, 24 * 60 * 60);
         }
 
         return tagVoList;
@@ -116,14 +117,17 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
         // 🌟 核心修复：同步清理 blog_article_tag 关联表中的冗余数据
         LambdaQueryWrapper<ArticleTag> wrapper = new LambdaQueryWrapper<>();
         wrapper.in(ArticleTag::getTagId, tagIds);
+        List<Long> affected = articleTagMapper.selectList(wrapper).stream()
+                .map(ArticleTag::getArticleId).distinct().toList();
         articleTagMapper.delete(wrapper);
 
         // 删除主表
         boolean result = removeByIds(tagIds);
         if (result) {
-            // 联动作废
-            redisCache.deleteObject(SystemConstants.REDIS_SITE_STATS_KEY);
-            redisCache.deleteObject(SystemConstants.REDIS_TAG_LIST_KEY);
+            redisCache.invalidateAfterCommit(SystemConstants.REDIS_SITE_STATS_KEY, SystemConstants.REDIS_TAG_LIST_KEY);
+            if (!affected.isEmpty()) {
+                eventPublisher.publishEvent(new ArticleSyncEvent(this, affected, false));
+            }
         }
         return result;
     }
@@ -139,8 +143,12 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, Tag> implements TagSe
         Tag tag = tagConverter.toTag(updateTagDto);
         boolean result = updateById(tag);
         if (result) {
-            // 🌟 作废缓存
             redisCache.deleteObject(SystemConstants.REDIS_TAG_LIST_KEY);
+            List<Long> ids = articleTagMapper.selectList(new LambdaQueryWrapper<ArticleTag>()
+                    .eq(ArticleTag::getTagId, tag.getId())).stream().map(ArticleTag::getArticleId).toList();
+            if (!ids.isEmpty()) {
+                eventPublisher.publishEvent(new ArticleSyncEvent(this, ids, false));
+            }
         }
         return result;
     }

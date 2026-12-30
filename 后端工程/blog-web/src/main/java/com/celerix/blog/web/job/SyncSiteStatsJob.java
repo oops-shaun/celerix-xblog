@@ -51,6 +51,7 @@ public class SyncSiteStatsJob {
         statsMap.put(SystemConstants.STATS_CATEGORY_COUNT, String.valueOf(categoryCount));
 
         redisCache.setCacheMap(SystemConstants.REDIS_SITE_STATS_KEY, statsMap);
+        redisCache.expire(SystemConstants.REDIS_SITE_STATS_KEY, 24 * 60 * 60);
         log.info("定时任务：全站统计数据同步完成");
     }
 }

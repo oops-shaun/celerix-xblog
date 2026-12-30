@@ -40,6 +40,11 @@ public class LoginUser implements UserDetails {
         this.permissions = permissions;
     }
 
+    public boolean canAccessAdmin() {
+        return SystemConstants.ADMIN_ID.equals(user.getId())
+                || (permissions != null && permissions.stream().anyMatch(p -> p != null && !p.isBlank()));
+    }
+
     @Override
     @JsonIgnore // 2. 关键：禁止将复杂的 authorities 对象序列化到 Redis
     public Collection<? extends GrantedAuthority> getAuthorities() {

@@ -90,7 +90,7 @@
                 action="#"
                 :custom-request="handleCoverSelect"
                 :show-file-list="false"
-                accept="image/*"
+                accept="image/png, image/jpeg"
             >
               <div class="cover-upload-box">
                 <img
@@ -214,6 +214,7 @@
 </template>
 
 <script setup lang="ts">
+import { useUserStore } from '@/stores/modules/user'
 import { ref, onMounted, computed, reactive, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
@@ -267,6 +268,7 @@ import { useWindowSize } from '@vueuse/core'
 
 const router = useRouter()
 const route = useRoute()
+const { can } = useUserStore()
 const message = useMessage()
 const dialog = useDialog()
 const themeStore = useThemeStore()
@@ -366,6 +368,7 @@ const previousCategoryId = ref<number | null>(null)
 
 const categoryOptionsWithAction = computed(() => {
   const options = [...categoryOptions.value]
+  if (!can('content:category:add')) return options
   options.push({
     id: -1,
     name: '+ 新增分类',
@@ -520,6 +523,9 @@ const uploadAllImages = async () => {
 }
 
 const executeSave = async (isDraft: boolean) => {
+  if (!can(formModel.value.id ? 'content:article:edit' : 'content:article:add')) {
+    return message.error('没有保存该文章的权限')
+  }
   if (!formModel.value.title) {
     return message.warning('请输入标题')
   }

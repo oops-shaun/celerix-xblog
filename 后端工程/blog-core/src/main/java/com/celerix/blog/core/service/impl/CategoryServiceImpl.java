@@ -18,7 +18,9 @@ import com.celerix.blog.core.exception.SystemException;
 import com.celerix.blog.core.mapper.ArticleMapper;
 import com.celerix.blog.core.mapper.CategoryMapper;
 import com.celerix.blog.core.service.CategoryService;
+import com.celerix.blog.core.event.ArticleSyncEvent;
 import com.celerix.blog.core.utils.RedisCache;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.CollectionUtils;
@@ -28,7 +30,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -41,6 +42,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
     private final CategoryConverter categoryConverter;
     private final ArticleMapper articleMapper;
     private final RedisCache redisCache;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public List<CategoryDetailVo> getCategoryList() {
@@ -135,8 +137,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         }
 
         if (!categoryVoList.isEmpty()) {
-            redisCache.setCacheList(SystemConstants.REDIS_CATEGORY_LIST_KEY, categoryVoList);
-            redisCache.expire(SystemConstants.REDIS_CATEGORY_LIST_KEY, 24, TimeUnit.HOURS);
+            redisCache.setCacheList(SystemConstants.REDIS_CATEGORY_LIST_KEY, categoryVoList, 24 * 60 * 60);
         }
 
         return categoryVoList;
@@ -147,8 +148,14 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, Category> i
         Category category = categoryConverter.toCategory(categoryDto);
         boolean result = updateById(category);
         if (result) {
-            // 🌟 作废缓存
+            redisCache.deleteObject(SystemConstants.REDIS_SITE_STATS_KEY);
             redisCache.deleteObject(SystemConstants.REDIS_CATEGORY_LIST_KEY);
+            List<Long> ids = articleMapper.selectList(new QueryWrapper<Article>()
+                    .select("id").eq("category_id", category.getId()))
+                    .stream().map(Article::getId).toList();
+            if (!ids.isEmpty()) {
+                eventPublisher.publishEvent(new ArticleSyncEvent(this, ids, false));
+            }
         }
         return result;
     }

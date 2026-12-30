@@ -32,10 +32,10 @@
     <n-card :bordered="false" class="table-card">
       <div class="table-toolbar">
         <n-space>
-          <n-button type="primary" @click="handleAdd">
+          <n-button v-if="can('content:link:add')" type="primary" @click="handleAdd">
             <template #icon><n-icon :component="AddOutline" /></template>新增友链
           </n-button>
-          <n-button type="error" :disabled="checkedRowKeys.length === 0" @click="handleBatchDelete">
+          <n-button v-if="can('content:link:remove')" type="error" :disabled="checkedRowKeys.length === 0" @click="handleBatchDelete">
             <template #icon><n-icon :component="TrashOutline" /></template>批量删除
           </n-button>
         </n-space>
@@ -95,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import { useUserStore } from '@/stores/modules/user'
 import { ref, reactive, onMounted, h } from 'vue'
 import {
   useMessage, useDialog, NButton, NSpace, NIcon, NAvatar, NTag,
@@ -106,6 +107,7 @@ import {
   type Link, type LinkForm
 } from '@/api/content/link'
 
+const { can } = useUserStore()
 const message = useMessage()
 const dialog = useDialog()
 
@@ -173,8 +175,8 @@ const columns: DataTableColumns<Link> = [
   {
     title: '操作', key: 'actions', width: 160, align: 'center',
     render: (row) => h(NSpace, { justify: 'center' }, () => [
-      h(NButton, { size: 'small', quaternary: true, type: 'info', onClick: () => handleEdit(row) }, () => '修改'),
-      h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, () => '删除')
+      can('content:link:add') && h(NButton, { size: 'small', quaternary: true, type: 'info', onClick: () => handleEdit(row) }, () => '修改'),
+      can('content:link:remove') && h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, () => '删除')
     ])
   }
 ]

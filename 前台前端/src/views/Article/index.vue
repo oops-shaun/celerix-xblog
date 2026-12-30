@@ -176,7 +176,7 @@
                   </n-button>
                 </template>
                 <!-- 请替换为你的微信收款二维码 -->
-                <img src="https://oss.example.com/assets/sample.png" alt="微信打赏" style="width: 140px; height: 140px; display: block; border-radius: 6px;" />
+                <img :src="siteStore.imageUrl('note/2026/05/dbc34720ebd8de4b0602ae31286774cd.png')" alt="微信打赏" style="width: 140px; height: 140px; display: block; border-radius: 6px;" />
               </n-popover>
 
               <n-popover trigger="hover" placement="top">
@@ -186,7 +186,7 @@
                   </n-button>
                 </template>
                 <!-- 请替换为你的支付宝收款二维码 -->
-                <img src="https://oss.example.com/assets/sample.jpg" alt="支付宝打赏" style="width: 140px; height: 140px; display: block; border-radius: 6px;" />
+                <img :src="siteStore.imageUrl('note/2026/05/de93f98575b8d4cc97e152d70977ad56.jpg')" alt="支付宝打赏" style="width: 140px; height: 140px; display: block; border-radius: 6px;" />
               </n-popover>
             </div>
           </n-card>
@@ -1021,7 +1021,7 @@ const goToArticle = (id: number) => {
   router.push({ path: `/Article/${id}`, query }).then(scrollToTop)
 }
 const safeThumbnailUrl = computed(() => {
-  const defaultCover = 'https://oss.example.com/note/default-bg.jpg'
+  const defaultCover = siteStore.imageUrl('note/default-bg.jpg')
   const url = article.value?.thumbnail || defaultCover
   return encodeURI(decodeURI(url))
 })

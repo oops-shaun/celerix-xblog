@@ -4,6 +4,7 @@
       <n-card :bordered="false" class="settings-card">
         <n-form
             ref="formRef"
+            :disabled="!canEdit"
             :model="formModel"
             :rules="rules"
             label-placement="left"
@@ -60,7 +61,7 @@
                       :custom-request="handleFaviconSelect"
                       :before-upload="handleBeforeUpload"
                       :show-file-list="false"
-                      accept="image/png, image/x-icon, image/vnd.microsoft.icon"
+                      accept="image/png, image/jpeg"
                   >
                     <div class="upload-wrapper small">
                       <n-avatar
@@ -78,7 +79,7 @@
                       size="small"
                       clearable
                   />
-                  <n-text depth="3" style="font-size: 12px">建议 32x32，PNG/ICO</n-text>
+                  <n-text depth="3" style="font-size: 12px">建议 32x32，PNG/JPG</n-text>
                 </n-space>
               </n-form-item>
             </n-grid-item>
@@ -182,34 +183,36 @@
             </n-grid-item>
           </n-grid>
 
-          <n-divider />
+          <template v-if="isSuperAdmin">
+            <n-divider />
 
-          <!-- ========== 图片域名设置 ========== -->
-          <n-h3 class="section-title">图片域名设置</n-h3>
-          <n-grid :cols="1" :x-gap="24">
-            <n-grid-item>
-              <n-form-item label="图片域名">
-                <n-space vertical style="width: 100%">
-                  <n-input
-                      v-model:value="formModel.imageDomain"
-                      placeholder="如：oss.example.com"
-                      clearable
-                  />
-                  <n-text depth="3" style="font-size: 12px">修改后点击「一键更新」，把全站图片链接的旧域名批量替换为该域名</n-text>
-                </n-space>
-              </n-form-item>
-            </n-grid-item>
-          </n-grid>
-          <div class="form-footer" v-if="canEdit">
-            <n-button
-                type="warning"
-                size="large"
-                :loading="updatingImage"
-                @click="handleUpdateImageDomain"
-            >
-              一键更新所有图片链接
-            </n-button>
-          </div>
+            <!-- ========== 图片域名设置 ========== -->
+            <n-h3 class="section-title">图片域名设置</n-h3>
+            <n-grid :cols="1" :x-gap="24">
+              <n-grid-item>
+                <n-form-item label="图片域名">
+                  <n-space vertical style="width: 100%">
+                    <n-input
+                        v-model:value="formModel.imageDomain"
+                        placeholder="如：oss.example.com"
+                        clearable
+                    />
+                    <n-text depth="3" style="font-size: 12px">填写已绑定存储桶的域名，更新后新上传和已有图片统一使用 HTTPS。</n-text>
+                  </n-space>
+                </n-form-item>
+              </n-grid-item>
+            </n-grid>
+            <div class="form-footer">
+              <n-button
+                  type="warning"
+                  size="large"
+                  :loading="updatingImage"
+                  @click="handleUpdateImageDomain"
+              >
+                一键更新所有图片链接
+              </n-button>
+            </div>
+          </template>
 
           <!-- ========== 提交按钮 ========== -->
           <n-divider />
@@ -250,9 +253,10 @@ const saving = ref(false)
 const updatingImage = ref(false)
 const hasAccess = ref(false)
 
-const canEdit = computed(() => userStore.permissions.includes('system:settings:edit'))
+const isSuperAdmin = computed(() => userStore.isSuperAdmin)
+const canEdit = computed(() => userStore.can('system:settings:edit'))
 
-if (!userStore.permissions.includes('system:settings:list') && !userStore.permissions.includes('system:settings:query')) {
+if (!canEdit.value && !userStore.can('system:settings:query')) {
   message.error('您没有访问站点设置的权限')
   router.replace('/dashboard')
 } else {
@@ -290,9 +294,9 @@ const rules: FormRules = {
 const handleBeforeUpload = (data: { file: UploadFileInfo }) => {
   const file = data.file.file
   if (!file) return false
-  const isImg = ['image/jpeg', 'image/png', 'image/x-icon', 'image/vnd.microsoft.icon'].includes(file.type)
+  const isImg = ['image/jpeg', 'image/png'].includes(file.type)
   if (!isImg) {
-    message.error('仅支持 JPG/PNG/ICO 格式')
+    message.error('仅支持 JPG/PNG 格式')
     return false
   }
   if (file.size / 1024 / 1024 > 2) {
@@ -319,6 +323,7 @@ const handleFaviconSelect = ({ file, onFinish }: UploadCustomRequestOptions) => 
 }
 
 const fetchConfig = async () => {
+  if (!hasAccess.value) return
   loading.value = true
   try {
     const res = await getSiteConfigApi()
@@ -380,7 +385,7 @@ const handleUpdateImageDomain = () => {
   }
   dialog.warning({
     title: '确认更新',
-    content: `将把全站所有图片链接的旧域名批量替换为「${newDomain}」，此操作不可回退，确认继续？`,
+    content: `将切换上传地址，并把本站图片链接的域名批量替换为「${newDomain}」，此操作不可回退，确认继续？`,
     positiveText: '确认更新',
     negativeText: '取消',
     onPositiveClick: async () => {
@@ -388,7 +393,7 @@ const handleUpdateImageDomain = () => {
       try {
         const res = await updateImageDomainApi(newDomain)
         if (res.code === 200) {
-          message.success(`已更新 ${res.data ?? 0} 条图片链接`)
+          message.success(`已更新 ${res.data ?? 0} 条含图片的记录`)
           await fetchConfig()
         }
       } catch (err) {

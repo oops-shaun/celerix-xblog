@@ -33,7 +33,7 @@
           <div class="card-row" :class="index % 2 === 0 ? 'img-left' : 'img-right'">
             <div class="card-img">
               <img
-                  :src="article.thumbnail || 'https://oss.example.com/assets/sample.jpg'"
+                  :src="article.thumbnail || siteStore.defaultCover"
                   alt="cover"
               />
             </div>
@@ -95,6 +95,9 @@ import {
 } from '@vicons/ionicons5'
 import { useThemeStore } from '@/stores/modules/theme'
 import { useSEO } from '@/composables/useSEO'
+import { useSiteStore } from '@/stores/modules/site'
+
+const siteStore = useSiteStore()
 
 const route = useRoute()
 const router = useRouter()

@@ -31,7 +31,7 @@
 
     <n-card :bordered="false" class="table-card">
       <div class="table-toolbar">
-        <n-button type="primary" @click="handleAdd">
+        <n-button v-if="can('system:role:add')" type="primary" @click="handleAdd">
           <template #icon><n-icon :component="AddOutline" /></template>新增角色
         </n-button>
       </div>
@@ -67,10 +67,11 @@
 
           <n-form-item label="菜单权限">
             <div class="tree-wrapper">
+              <n-text depth="3">请同时勾选上级菜单。分类、标签、友链的新增权限也允许修改。</n-text>
               <n-tree
                   block-line
                   checkable
-                  cascade
+                  :cascade="false"
                   expand-on-click
                   :data="menuOptions"
                   key-field="id"
@@ -100,6 +101,7 @@
 </template>
 
 <script setup lang="ts">
+import { useUserStore } from '@/stores/modules/user'
 import { ref, onMounted, reactive, h } from 'vue'
 import {
   useMessage, useDialog, NSwitch, NButton, NSpace, NIcon,
@@ -109,6 +111,7 @@ import { SearchOutline, RefreshOutline, AddOutline } from '@vicons/ionicons5'
 import { listRoleApi, getRoleApi, addRoleApi, updateRoleApi, deleteRoleApi, changeRoleStatusApi, type Role, type RoleForm } from '@/api/system/role'
 import { treeSelectMenuApi } from '@/api/system/menu'
 
+const { can } = useUserStore()
 const message = useMessage()
 const dialog = useDialog()
 
@@ -164,14 +167,14 @@ const columns: DataTableColumns<Role> = [
   { title: '排序', key: 'roleSort', width: 80, align: 'center' },
   {
     title: '状态', key: 'status', width: 100, align: 'center',
-    render: (row) => h(NSwitch, { value: row.status === '0', onUpdateValue: (val: boolean) => handleStatusChange(row, val) })
+    render: (row) => h(NSwitch, { disabled: !can('system:role:edit'), value: row.status === '0', onUpdateValue: (val: boolean) => handleStatusChange(row, val) })
   },
   { title: '创建时间', key: 'createTime', width: 170 },
   {
     title: '操作', key: 'actions', width: 160, align: 'center',
     render: (row) => h(NSpace, { justify: 'center' }, () => [
-      h(NButton, { size: 'small', quaternary: true, type: 'info', onClick: () => handleEdit(row) }, () => '修改'),
-      h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, () => '删除')
+      can('system:role:edit') && h(NButton, { size: 'small', quaternary: true, type: 'info', onClick: () => handleEdit(row) }, () => '修改'),
+      can('system:role:remove') && h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, () => '删除')
     ])
   }
 ]

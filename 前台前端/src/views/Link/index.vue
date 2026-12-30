@@ -43,7 +43,7 @@
                     round
                     :size="64"
                     :src="link.logo"
-                    fallback-src="https://oss.example.com/assets/sample.jpg"
+                    :fallback-src="siteStore.defaultCover"
                     class="link-logo"
                 />
                 <div class="link-info">

@@ -1,6 +1,6 @@
 // src/stores/modules/site.ts
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { getSiteInfo } from '@/api/site'
 import type { SiteInfoVo } from '@/types/entity'
 
@@ -8,6 +8,7 @@ export const useSiteStore = defineStore('site', () => {
     const siteInfo = ref<SiteInfoVo>({
         siteName:"个人博客",
         siteLogo: '',
+        imageDomain: '',
         siteFavicon: '',
         siteDescription: '',
         siteKeywords: '',
@@ -42,5 +43,11 @@ export const useSiteStore = defineStore('site', () => {
         }
     }
 
-    return { siteInfo, fetchSiteInfo }
+    const imageUrl = (path: string) => {
+        const host = siteInfo.value.imageDomain
+        return host ? 'https://' + host + '/' + path : ''
+    }
+    const defaultCover = computed(() => imageUrl('note/2026/04/2743b11b712e0ac08722ceb6be684be3.jpg'))
+
+    return { siteInfo, fetchSiteInfo, imageUrl, defaultCover }
 })

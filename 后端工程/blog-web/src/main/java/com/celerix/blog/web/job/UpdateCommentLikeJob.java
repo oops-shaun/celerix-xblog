@@ -2,10 +2,10 @@ package com.celerix.blog.web.job;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.celerix.blog.core.constants.SystemConstants;
-import com.celerix.blog.core.domain.entity.Comment;
 import com.celerix.blog.core.domain.entity.CommentLike;
 import com.celerix.blog.core.mapper.CommentLikeMapper;
-import com.celerix.blog.core.service.CommentService;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.celerix.blog.core.utils.RedisCache;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Component
 @Slf4j
@@ -22,32 +21,22 @@ import java.util.stream.Collectors;
 public class UpdateCommentLikeJob {
 
     private final RedisCache redisCache;
-    private final CommentService commentService;
+    private final JdbcTemplate jdbcTemplate;
     private final CommentLikeMapper commentLikeMapper;
 
     // 每 20 分钟同步一次点赞数
     @Scheduled(cron = "0 0/20 * * * ?")
     public void updateCommentLikeCount() {
-        // 1. 获取 Redis 中所有点赞数
-        Map<String, Integer> commentLikeMap = redisCache.getCacheMap(SystemConstants.REDIS_COMMENT_LIKE_COUNT_KEY);
-
-        if (commentLikeMap == null || commentLikeMap.isEmpty()) {
+        Map<String, Number> counts = redisCache.getCacheMap(SystemConstants.REDIS_COMMENT_LIKE_COUNT_KEY);
+        if (counts == null || counts.isEmpty()) {
             return;
         }
-
-        // 2. 转换为实体列表
-        List<Comment> comments = commentLikeMap.entrySet().stream()
-                .map(entry -> {
-                    Comment comment = new Comment();
-                    comment.setId(Long.valueOf(entry.getKey()));
-                    comment.setLikeCount(entry.getValue().longValue());
-                    return comment;
-                })
-                .collect(Collectors.toList());
-
-        // 3. 批量更新数据库
-        commentService.updateBatchById(comments);
-        log.info("定时任务：同步评论点赞数成功，共更新 {} 条", comments.size());
+        List<Object[]> rows = counts.entrySet().stream()
+                .map(e -> new Object[]{e.getValue().longValue(), Long.valueOf(e.getKey()), e.getValue().longValue()})
+                .toList();
+        // 计数同步不属于内容编辑，不触发实体的审计字段自动填充。
+        jdbcTemplate.batchUpdate("UPDATE blog_comment SET like_count = ? WHERE id = ? AND del_flag = 0 "
+                + "AND NOT (like_count <=> ?)", rows);
     }
 
     /**
@@ -59,46 +48,42 @@ public class UpdateCommentLikeJob {
         int batchSize = 1000;
 
         for (int i = 0; i < batchSize; i++) {
-            // 弹出队列数据
-            Object obj = redisCache.redisTemplate.opsForList().rightPop(key);
-            if (obj == null) {
-                break;
+            // 生产端 RPUSH，按 FIFO 处理。单个定时消费者在写库成功后才确认。
+            Object head = redisCache.redisTemplate.opsForList().index(key, 0);
+            if (head == null) {
+                return;
             }
-
+            Long userId;
+            Long commentId;
+            String[] parts = head.toString().split(":", -1);
             try {
-                // 格式解析：userId:commentId:type
-                String msg = (String) obj;
-                String[] split = msg.split(":");
-                if (split.length < 3) continue;
-
-                Long userId = Long.valueOf(split[0]);
-                Long commentId = Long.valueOf(split[1]);
-                String type = split[2];
-
-                if ("1".equals(type)) {
-                    // --- 点赞：插入数据库 ---
-                    // 【优化后】使用 Builder 构建，且无需手动设置时间
-                    CommentLike like = CommentLike.builder()
-                            .userId(userId)
-                            .commentId(commentId)
-                            .build();
-
+                if (parts.length != 3 || !("1".equals(parts[2]) || "0".equals(parts[2]))) {
+                    throw new IllegalArgumentException("点赞消息格式错误");
+                }
+                userId = Long.valueOf(parts[0]);
+                commentId = Long.valueOf(parts[1]);
+            } catch (IllegalArgumentException malformed) {
+                log.warn("跳过无效点赞消息: {}", head);
+                redisCache.redisTemplate.opsForList().leftPop(key);
+                continue;
+            }
+            try {
+                if ("1".equals(parts[2])) {
                     try {
-                        commentLikeMapper.insert(like); // MP 会自动填充 createTime
-                    } catch (Exception e) {
-                        // 忽略唯一索引冲突
+                        commentLikeMapper.insert(CommentLike.builder().userId(userId).commentId(commentId).build());
+                    } catch (DuplicateKeyException duplicate) {
+                        // 已落库但未确认的消息，由 (comment_id, user_id) 唯一索引保证幂等。
                     }
                 } else {
-                    // --- 取消点赞：删除数据库 ---
-                    LambdaQueryWrapper<CommentLike> wrapper = new LambdaQueryWrapper<>();
-                    wrapper.eq(CommentLike::getUserId, userId);
-                    wrapper.eq(CommentLike::getCommentId, commentId);
-                    commentLikeMapper.delete(wrapper);
+                    commentLikeMapper.delete(new LambdaQueryWrapper<CommentLike>()
+                            .eq(CommentLike::getUserId, userId)
+                            .eq(CommentLike::getCommentId, commentId));
                 }
             } catch (Exception e) {
-                log.error("同步点赞关系异常, 数据: {}", obj, e);
+                log.error("同步点赞关系失败，保留消息等待重试", e);
+                return;
             }
+            redisCache.redisTemplate.opsForList().leftPop(key);
         }
-        log.info("定时任务：同步点赞关系成功");
     }
 }

@@ -12,6 +12,7 @@ public class SiteInfoVo {
     // 站点配置字段
     private String siteName;
     private String siteLogo;
+    private String imageDomain;
     private String siteFavicon;
     private String siteDescription;
     private String siteKeywords;

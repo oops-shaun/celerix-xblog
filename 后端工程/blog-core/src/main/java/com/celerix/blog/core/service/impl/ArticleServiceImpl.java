@@ -154,16 +154,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
             // 🌟 核心修复：写入标签关联数据
             saveArticleTags(article.getId(), addArticleDto.getTags());
 
-            redisCache.setCacheMapValue(
-                    SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY,
-                    article.getId().toString(),
-                    0
-            );
-
             // 🌟 多重联动缓存作废
-            redisCache.deleteObject(SystemConstants.REDIS_SITE_STATS_KEY);
-            redisCache.deleteObject(SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY);
-            redisCache.deleteObject(SystemConstants.REDIS_CATEGORY_LIST_KEY);
+            redisCache.invalidateAfterCommit(SystemConstants.REDIS_SITE_STATS_KEY,
+                    SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY, SystemConstants.REDIS_CATEGORY_LIST_KEY);
 
             eventPublisher.publishEvent(new ArticleSyncEvent(this, Collections.singletonList(article.getId()), false));
         }
@@ -192,9 +185,8 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
             saveArticleTags(article.getId(), addArticleDto.getTags());
 
             // 🌟 多重联动缓存作废
-            redisCache.deleteObject(SystemConstants.REDIS_SITE_STATS_KEY);
-            redisCache.deleteObject(SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY);
-            redisCache.deleteObject(SystemConstants.REDIS_CATEGORY_LIST_KEY);
+            redisCache.invalidateAfterCommit(SystemConstants.REDIS_SITE_STATS_KEY,
+                    SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY, SystemConstants.REDIS_CATEGORY_LIST_KEY);
 
             eventPublisher.publishEvent(new ArticleSyncEvent(this, Collections.singletonList(article.getId()), false));
             return true;
@@ -226,13 +218,15 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
 
         if (result) {
             // 多重联动缓存作废
-            redisCache.deleteObject(SystemConstants.REDIS_SITE_STATS_KEY);
-            redisCache.deleteObject(SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY);
-            redisCache.deleteObject(SystemConstants.REDIS_CATEGORY_LIST_KEY);
+            redisCache.invalidateAfterCommit(SystemConstants.REDIS_SITE_STATS_KEY,
+                    SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY, SystemConstants.REDIS_CATEGORY_LIST_KEY);
 
             List<Long> longIds = articleIds.stream()
                     .map(Long::valueOf)
                     .collect(Collectors.toList());
+
+            redisCache.afterCommit(() -> longIds.forEach(id ->
+                    redisCache.delCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString())));
 
             // 同步删除 ES 索引
             eventPublisher.publishEvent(new ArticleSyncEvent(this, longIds, true));
@@ -257,9 +251,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
             hotArticleVos = articleConverter.toHotArticleVoList(articles);
 
             if (!hotArticleVos.isEmpty()) {
-                redisCache.deleteObject(key);
-                redisCache.setCacheList(key, hotArticleVos);
-                redisCache.expire(key, 10 * 60);
+                redisCache.setCacheList(key, hotArticleVos, 10 * 60);
             }
         }
 
@@ -268,10 +260,10 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
                     .map(vo -> vo.getId().toString())
                     .collect(Collectors.toList());
 
-            List<Integer> viewCounts = redisCache.getMultiCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, new ArrayList<>(articleIds));
+            List<Number> viewCounts = redisCache.getMultiCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, new ArrayList<>(articleIds));
 
             for (int i = 0; i < hotArticleVos.size(); i++) {
-                Integer redisCount = (!CollectionUtils.isEmpty(viewCounts) && i < viewCounts.size()) ? viewCounts.get(i) : null;
+                Number redisCount = (!CollectionUtils.isEmpty(viewCounts) && i < viewCounts.size()) ? viewCounts.get(i) : null;
                 if (redisCount != null) {
                     hotArticleVos.get(i).setViewCount(redisCount.longValue());
                 } else if (hotArticleVos.get(i).getViewCount() == null) {
@@ -328,14 +320,14 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
                     .map(Object::toString)
                     .collect(Collectors.toList());
 
-            List<Integer> viewCounts = redisCache.getMultiCacheMapValue(
+            List<Number> viewCounts = redisCache.getMultiCacheMapValue(
                     SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY,
                     idStrings
             );
 
             if (!CollectionUtils.isEmpty(viewCounts)) {
                 for (int i = 0; i < articles.size(); i++) {
-                    Integer count = viewCounts.get(i);
+                    Number count = viewCounts.get(i);
                     if (count != null) {
                         articles.get(i).setViewCount(count.longValue());
                     } else {
@@ -490,8 +482,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         }
 
         CompletableFuture<Void> viewCountFuture = CompletableFuture.runAsync(() -> {
+            redisCache.redisTemplate.opsForHash().putIfAbsent(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY,
+                    id.toString(), article.getViewCount() == null ? 0L : article.getViewCount());
             redisCache.incrementCacheMapCount(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString(), 1);
-            redisCache.deleteObject(SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY);
         }).exceptionally(e -> {
             log.error("Redis 增加文章浏览量异常，articleId: {}", id);
             return null;
@@ -520,7 +513,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
             }
         }
 
-        Integer viewCount = redisCache.getCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString());
+        Number viewCount = redisCache.getCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString());
         if (viewCount != null) {
             articleDetailVo.setViewCount(viewCount.longValue());
         }
@@ -553,7 +546,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
         articleDetailVo.setCategoryName(category != null ? category.getName() : null);
         articleDetailVo.setTags(tagsFuture.join());
 
-        Integer viewCount = redisCache.getCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString());
+        Number viewCount = redisCache.getCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, id.toString());
         if (viewCount != null) {
             articleDetailVo.setViewCount(viewCount.longValue());
         }

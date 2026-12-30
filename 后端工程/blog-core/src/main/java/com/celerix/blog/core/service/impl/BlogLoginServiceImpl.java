@@ -13,6 +13,7 @@ import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.event.LoginEvent;
 import com.celerix.blog.core.exception.SystemException;
 import com.celerix.blog.core.mapper.UserMapper;
+import com.celerix.blog.core.service.SiteConfigService;
 import com.celerix.blog.core.service.BlogLoginService;
 import com.celerix.blog.core.utils.*;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -38,6 +39,7 @@ public class BlogLoginServiceImpl implements BlogLoginService {
 
     private static final Logger log = LoggerFactory.getLogger(BlogLoginServiceImpl.class);
     private final AuthenticationManager authenticationManager;
+    private final SiteConfigService siteConfigService;
     private final JwtUtils jwtUtils;
     private final RedisCache redisCache;
     private final UserConverter userConverter;
@@ -160,7 +162,7 @@ public class BlogLoginServiceImpl implements BlogLoginService {
         user.setNickName(username);
         user.setType(SystemConstants.USER_TYPE_USER);
         user.setStatus(SystemConstants.STATUS_NORMAL);
-        user.setAvatar("https://oss.example.com/avatar/default-avatar.png");
+        user.setAvatar(siteConfigService.imageUrl("avatar/default-avatar.png"));
         user.setLoginIp(ip);
         user.setLoginDate(TimeUtils.getCurrentDate());
 

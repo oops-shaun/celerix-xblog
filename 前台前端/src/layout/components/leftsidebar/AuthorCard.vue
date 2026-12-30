@@ -21,7 +21,7 @@ onMounted(() => {
       <n-avatar
           round
           :size="100"
-          :src="siteStore.siteInfo.siteLogo || 'https://oss.example.com/assets/sample.jpg'"
+          :src="siteStore.siteInfo.siteLogo || siteStore.defaultCover"
           class="avatar"
       />
 

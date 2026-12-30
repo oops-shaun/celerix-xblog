@@ -24,6 +24,7 @@ import com.celerix.blog.core.utils.SecurityUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -74,8 +75,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
         Long pageTotal = page.getTotal();
 
         // 补全用户信息：昵称、头像
-        List<CommentVo> rootCommentsVo = commentConverter.toCommentVoList(rootComments);
-        rootCommentsVo = fillUserInfo(rootCommentsVo);
+        List<CommentVo> rootCommentsVo = toCommentVoList(rootComments);
 
         return new PageVo(rootCommentsVo, pageTotal);
     }
@@ -100,8 +100,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
         Long pageTotal = page.getTotal();
 
         // 补全用户信息：昵称、头像
-        List<CommentVo> commentsVo = commentConverter.toCommentVoList(comments);
-        commentsVo = fillUserInfo(commentsVo);
+        List<CommentVo> commentsVo = toCommentVoList(comments);
 
         return new PageVo(commentsVo, pageTotal);
     }
@@ -229,35 +228,41 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
         return save(comment);
     }
 
+    // RedisTemplate 会将字符串消息序列化为 JSON，数字 ID 则直接以十进制存储。
+    private static final DefaultRedisScript<Long> TOGGLE_LIKE = new DefaultRedisScript<>("""
+            redis.call('HSETNX', KEYS[2], ARGV[1], ARGV[2])
+            redis.call('SADD', KEYS[1], '-1')
+            local liked = redis.call('SISMEMBER', KEYS[1], ARGV[1])
+            if liked == 1 then
+                redis.call('SREM', KEYS[1], ARGV[1])
+                if tonumber(redis.call('HGET', KEYS[2], ARGV[1])) > 0 then
+                    redis.call('HINCRBY', KEYS[2], ARGV[1], -1)
+                end
+                redis.call('RPUSH', KEYS[3], ARGV[3])
+            else
+                redis.call('SADD', KEYS[1], ARGV[1])
+                redis.call('HINCRBY', KEYS[2], ARGV[1], 1)
+                redis.call('RPUSH', KEYS[3], ARGV[4])
+            end
+            redis.call('EXPIRE', KEYS[1], 86400)
+            return 1
+            """, Long.class);
+
     @Override
     public boolean likeComment(Long commentId) {
         Long userId = SecurityUtils.getUserId();
-        String userLikeKey = SystemConstants.REDIS_COMMENT_USER_LIKE_KEY + userId;
-
-        // 1. 判断是否已点赞
-        boolean isLiked = redisCache.isMember(userLikeKey, commentId);
-
-        if (isLiked) {
-            // --- 取消点赞 ---
-            redisCache.incrementCacheMapCount(SystemConstants.REDIS_COMMENT_LIKE_COUNT_KEY, commentId.toString(), -1);
-            redisCache.removeSetMember(userLikeKey, commentId);
-
-            // 【异步持久化】推入队列：标识为 0 (取消点赞)
-            String msg = userId + ":" + commentId + ":0";
-            redisCache.setCacheList(SystemConstants.REDIS_LIKE_ASYNC_QUEUE, Collections.singletonList(msg));
-        } else {
-            // --- 点赞 ---
-            redisCache.incrementCacheMapCount(SystemConstants.REDIS_COMMENT_LIKE_COUNT_KEY, commentId.toString(), 1);
-            redisCache.addSetMember(userLikeKey, commentId);
-
-            // 【异步持久化】推入队列：标识为 1 (点赞)
-            String msg = userId + ":" + commentId + ":1";
-            redisCache.setCacheList(SystemConstants.REDIS_LIKE_ASYNC_QUEUE, Collections.singletonList(msg));
+        Comment comment = getById(commentId);
+        if (comment == null || !SystemConstants.COMMENT_STATUS_NORMAL.equals(comment.getStatus())) {
+            throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "评论不存在或未通过审核");
         }
-
-        // 刷新 TTL
-        redisCache.expire(userLikeKey, 24, TimeUnit.HOURS);
-
+        String userLikeKey = SystemConstants.REDIS_COMMENT_USER_LIKE_KEY + userId;
+        if (!redisCache.hasKey(userLikeKey)) {
+            loadUserLikeDataToRedis(userId);
+        }
+        String prefix = userId + ":" + commentId + ":";
+        redisCache.redisTemplate.execute(TOGGLE_LIKE, List.of(userLikeKey,
+                        SystemConstants.REDIS_COMMENT_LIKE_COUNT_KEY, SystemConstants.REDIS_LIKE_ASYNC_QUEUE),
+                commentId, comment.getLikeCount() == null ? 0L : comment.getLikeCount(), prefix + "0", prefix + "1");
         return true;
     }
 
@@ -269,51 +274,7 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
             return new ArrayList<>();
         }
 
-        List<CommentVo> commentVos = commentConverter.toCommentVoList(list);
-
-        // 1. 收集所有涉及的用户 ID
-        Set<Long> userIds = new HashSet<>();
-        for (CommentVo vo : commentVos) {
-            userIds.add(vo.getCreateBy()); // 评论者ID
-            if (vo.getToCommentUserId() != null && vo.getToCommentUserId() != -1) {
-                userIds.add(vo.getToCommentUserId()); // 被回复者ID
-            }
-        }
-
-        if (userIds.isEmpty()) {
-            return commentVos;
-        }
-
-        // 2. 批量查询数据库
-        List<User> users = userService.listByIds(userIds);
-        if (log.isDebugEnabled()) {
-            log.debug("批量查询用户数量: {}, 用户ID列表: {}", users.size(), userIds);
-        }
-
-        Map<Long, User> userMap = users.stream().collect(Collectors.toMap(User::getId, u -> u));
-
-        // 3. 内存回填
-        for (CommentVo vo : commentVos) {
-            // 回填评论者信息
-            User createUser = userMap.get(vo.getCreateBy());
-            if (createUser != null) {
-                vo.setUsername(createUser.getNickName());
-                vo.setAvatar(createUser.getAvatar());
-            } else {
-                vo.setUsername("未知用户");
-                vo.setAvatar("https://cube.elemecdn.com/3/7c/3ea6beec64369c2642b92c6726f1epng.png");
-            }
-
-            // 回填被回复者信息
-            if (vo.getToCommentUserId() != null && vo.getToCommentUserId() != -1) {
-                User toUser = userMap.get(vo.getToCommentUserId());
-                if (toUser != null) {
-                    vo.setToCommentUserName(toUser.getNickName());
-                } else {
-                    vo.setToCommentUserName("未知用户");
-                }
-            }
-        }
+        List<CommentVo> commentVos = fillUserInfo(commentConverter.toCommentVoList(list));
 
         // ----------------- 【点赞信息回填】 -----------------
         List<String> commentIds = commentVos.stream()
@@ -327,38 +288,36 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
             // 未登录，不做处理
         }
 
-        List<Integer> likeCounts = redisCache.getMultiCacheMapValue(SystemConstants.REDIS_COMMENT_LIKE_COUNT_KEY, new ArrayList<>(commentIds));
+        String userLikeKey = loginUserId == null ? null : SystemConstants.REDIS_COMMENT_USER_LIKE_KEY + loginUserId;
+        if (userLikeKey != null) {
+            if (!redisCache.hasKey(userLikeKey)) {
+                loadUserLikeDataToRedis(loginUserId);
+            }
+            redisCache.expire(userLikeKey, 24, TimeUnit.HOURS);
+        }
 
+        List<Number> likeCounts = redisCache.getMultiCacheMapValue(SystemConstants.REDIS_COMMENT_LIKE_COUNT_KEY, commentIds);
         for (int i = 0; i < commentVos.size(); i++) {
             CommentVo vo = commentVos.get(i);
-
-            // 回填点赞数
-            Integer redisCount = likeCounts.get(i);
-            if (redisCount != null) {
-                vo.setLikeCount(redisCount.longValue());
-            } else {
-                if (vo.getLikeCount() == null) vo.setLikeCount(0L);
+            Number count = likeCounts.get(i);
+            if (count != null) {
+                vo.setLikeCount(count.longValue());
+            } else if (vo.getLikeCount() == null) {
+                vo.setLikeCount(0L);
             }
-
-            // 回填 isLiked 状态
-            if (loginUserId != null) {
-                String userLikeKey = SystemConstants.REDIS_COMMENT_USER_LIKE_KEY + loginUserId;
-
-                if (!redisCache.hasKey(userLikeKey)) {
-                    loadUserLikeDataToRedis(loginUserId);
-                }
-
-                boolean isLiked = redisCache.isMember(userLikeKey, vo.getId());
-                vo.setIsLiked(isLiked);
-
-                redisCache.expire(userLikeKey, 24, TimeUnit.HOURS);
-            } else {
-                vo.setIsLiked(false);
-            }
+            vo.setIsLiked(userLikeKey != null && redisCache.isMember(userLikeKey, vo.getId()));
         }
 
         return commentVos;
     }
+
+    private static final DefaultRedisScript<Long> LOAD_LIKES = new DefaultRedisScript<>("""
+            if redis.call('EXISTS', KEYS[1]) == 0 then
+                for i = 1, #ARGV do redis.call('SADD', KEYS[1], ARGV[i]) end
+                redis.call('EXPIRE', KEYS[1], 86400)
+            end
+            return 1
+            """, Long.class);
 
     /**
      * 从数据库加载用户点赞数据到 Redis (懒加载)
@@ -370,16 +329,10 @@ public class CommentServiceImpl extends ServiceImpl<CommentMapper, Comment> impl
 
         String userLikeKey = SystemConstants.REDIS_COMMENT_USER_LIKE_KEY + userId;
 
-        if (likes.isEmpty()) {
-            redisCache.addSetMember(userLikeKey, -1L);
-            redisCache.expire(userLikeKey, 1, TimeUnit.HOURS);
-            return;
-        }
-
-        for (CommentLike like : likes) {
-            redisCache.addSetMember(userLikeKey, like.getCommentId());
-        }
-
-        redisCache.expire(userLikeKey, 24, TimeUnit.HOURS);
+        // 保留哨兵，取消最后一次点赞后也不会重读尚未同步的旧关系。
+        List<Long> ids = new ArrayList<>();
+        ids.add(-1L);
+        likes.forEach(like -> ids.add(like.getCommentId()));
+        redisCache.redisTemplate.execute(LOAD_LIKES, List.of(userLikeKey), ids.toArray());
     }
 }

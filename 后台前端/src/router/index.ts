@@ -50,18 +50,19 @@ router.beforeEach(async (to, from, next) => {
       // 身份校验通过后，获取该用户的动态路由
       const res: any = await getUserRoutersApi()
       const backendMenus = res.data?.menus || []
-      const accessedRoutes = permissionStore.buildRoutes(backendMenus)
-
-      // 动态挂载路由
-      accessedRoutes.forEach(route => {
-        router.addRoute('Layout', route)
+      const menus = backendMenus.filter((menu: { path: string }) => {
+        if (menu.path === 'settings') return userStore.can('system:settings:query') || userStore.can('system:settings:edit')
+        if (menu.path === 'write') return userStore.can('content:article:add') || userStore.can('content:article:edit')
+        return true
       })
+      permissionStore.buildRoutes(menus, router)
 
       // 放行并确保动态路由挂载完成
       next({ ...to, replace: true })
     } catch (error) {
       // 💥 鉴权失败：Cookie 过期、未携带、或者是攻击者手动伪造了 LocalStorage
       // 执行清理操作，防止脏数据残留，实现“自愈合”
+      permissionStore.clearRoutes()
       userStore.clearLocalState()
 
       // 🌟 修复 1：仅当本地曾有过登录痕迹时，才弹出过期报错；首次访问默默重定向即可
@@ -76,7 +77,8 @@ router.beforeEach(async (to, from, next) => {
     }
   } else {
     // 3. 当前会话已在后端鉴权成功过，处理正常的页面跳转
-    if (to.matched.length === 0) {
+    const cannotWrite = to.name === 'write' && !userStore.can(to.query.id ? 'content:article:edit' : 'content:article:add')
+    if (to.matched.length === 0 || cannotWrite) {
       message.error('页面不存在或无访问权限')
       loadingBar.error()
       next('/dashboard')

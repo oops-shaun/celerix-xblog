@@ -107,11 +107,16 @@ public abstract class JwtAuthTokenFilter extends OncePerRequestFilter {
         }
 
 
+        loginUser = resolvePrincipal(loginUser);
         UsernamePasswordAuthenticationToken authenticationToken =
                 new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities());
         SecurityContextHolder.getContext().setAuthentication(authenticationToken);
 
         filterChain.doFilter(request, response);
+    }
+
+    protected LoginUser resolvePrincipal(LoginUser user) {
+        return user;
     }
 
     // 🌟 抽象方法：获取 Cookie 的名字

@@ -32,13 +32,13 @@
     <n-card :bordered="false" class="table-card">
       <div class="table-toolbar">
         <n-space>
-          <n-button type="primary" @click="handleAdd">
+          <n-button v-if="can('content:article:writer') && can('content:article:add')" type="primary" @click="handleAdd">
             <template #icon><n-icon :component="AddOutline" /></template>发布文章
           </n-button>
-          <n-button type="error" :disabled="checkedRowKeys.length === 0" @click="handleBatchDelete">
+          <n-button v-if="can('content:article:remove')" type="error" :disabled="checkedRowKeys.length === 0" @click="handleBatchDelete">
             <template #icon><n-icon :component="TrashOutline" /></template>批量删除
           </n-button>
-          <n-button type="warning" @click="handleSyncEs">
+          <n-button v-if="can('content:article:edit')" type="warning" @click="handleSyncEs">
             <template #icon><n-icon :component="SyncOutline" /></template>同步到 ES
           </n-button>
         </n-space>
@@ -59,6 +59,7 @@
 </template>
 
 <script setup lang="ts">
+import { useUserStore } from '@/stores/modules/user'
 import { ref, reactive, onMounted, h } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessage, useDialog, NButton, NSpace, NIcon, NTag, NImage, type DataTableColumns, type DataTableRowKey } from 'naive-ui'
@@ -67,6 +68,7 @@ import { SearchOutline, RefreshOutline, AddOutline, TrashOutline, SyncOutline } 
 // 只引入列表和操作需要的 API
 import { listArticleApi, deleteArticleApi, syncArticleToEsApi, type Article } from '@/api/content/article'
 
+const { can } = useUserStore()
 const message = useMessage()
 const router = useRouter()
 const dialog = useDialog()
@@ -150,8 +152,8 @@ const columns: DataTableColumns<Article> = [
   { title: '浏览量', key: 'viewCount', width: 90, align: 'center' },
   { title: '发布时间', key: 'createTime', width: 170 },
   { title: '操作', key: 'actions', width: 160, align: 'center', render: (row) => h(NSpace, { justify: 'center' }, () => [
-      h(NButton, { size: 'small', quaternary: true, type: 'info', onClick: () => handleEdit(row) }, () => '修改'),
-      h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, () => '删除')
+      can('content:article:writer') && can('content:article:edit') && h(NButton, { size: 'small', quaternary: true, type: 'info', onClick: () => handleEdit(row) }, () => '修改'),
+      can('content:article:remove') && h(NButton, { size: 'small', quaternary: true, type: 'error', onClick: () => handleDelete(row) }, () => '删除')
     ])}
 ]
 onMounted(getList)

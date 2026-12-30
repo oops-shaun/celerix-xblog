@@ -1,31 +1,11 @@
--- 切换到你的博客数据库 (如果数据库不存在则创建)
+-- 仅供新库或空库使用。已有博客请使用对应的增量迁移脚本，遇到错误立即停止。
 CREATE DATABASE IF NOT EXISTS `xblog_db` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE `xblog_db`;
 
 SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS = 0;
 
 -- ----------------------------
--- 1. 删除所有旧表 (彻底清空旧环境)
--- ----------------------------
-DROP TABLE IF EXISTS `blog_article`;
-DROP TABLE IF EXISTS `blog_article_tag`;
-DROP TABLE IF EXISTS `blog_category`;
-DROP TABLE IF EXISTS `blog_comment`;
-DROP TABLE IF EXISTS `blog_comment_like`;
-DROP TABLE IF EXISTS `blog_link`;
-DROP TABLE IF EXISTS `blog_tag`;
-DROP TABLE IF EXISTS `site_config`;
-DROP TABLE IF EXISTS `sys_login_log`;
-DROP TABLE IF EXISTS `sys_menu`;
-DROP TABLE IF EXISTS `sys_oper_log`;
-DROP TABLE IF EXISTS `sys_role`;
-DROP TABLE IF EXISTS `sys_role_menu`;
-DROP TABLE IF EXISTS `sys_user`;
-DROP TABLE IF EXISTS `sys_user_role`;
-
--- ----------------------------
--- 2. 重建所有表 (去除了 AUTO_INCREMENT 的脏数据尾巴)
+-- 1. 创建业务表
 -- ----------------------------
 CREATE TABLE `blog_article`  (
   `id` bigint NOT NULL AUTO_INCREMENT,
@@ -126,7 +106,7 @@ CREATE TABLE `blog_tag`  (
 
 CREATE TABLE `site_config`  (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `site_name` varchar(100) DEFAULT '个人博客' COMMENT '站点名称',
+  `site_name` varchar(100) DEFAULT '' COMMENT '站点名称',
   `site_logo` varchar(500) DEFAULT NULL COMMENT '站点Logo URL',
   `site_favicon` varchar(500) DEFAULT NULL COMMENT 'Favicon URL',
   `site_description` varchar(500) DEFAULT NULL COMMENT '站点描述(SEO description)',
@@ -243,7 +223,7 @@ CREATE TABLE `sys_user`  (
   `del_flag` int NULL DEFAULT 0 COMMENT '逻辑删除(0未删, 1已删)',
   `remark` varchar(500) NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`),
-  UNIQUE INDEX \x60uk_username\x60(\x60user_name\x60)
+  UNIQUE INDEX `uk_username`(`user_name`)
 ) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '用户表';
 
 CREATE TABLE `sys_user_role`  (
@@ -254,8 +234,9 @@ CREATE TABLE `sys_user_role`  (
 
 
 -- ----------------------------
--- 3. 灌入必不可少的 sys_menu 数据
+-- 2. 初始化菜单、权限和站点配置
 -- ----------------------------
+START TRANSACTION;
 INSERT INTO `sys_menu` VALUES (1, '系统管理', 0, 1, 'system', NULL, 1, 'M', '0', '0', '', 'SettingsOutline', NULL, '2026-01-12 20:27:10', 1, '2026-05-09 16:36:15', 0, '系统管理目录');
 INSERT INTO `sys_menu` VALUES (2, '内容管理', 0, 2, 'content', NULL, 1, 'M', '0', '0', '', 'AlbumsOutline', NULL, '2026-01-12 20:27:10', 1, '2026-05-09 16:38:04', 0, '内容管理目录');
 INSERT INTO `sys_menu` VALUES (100, '用户管理', 1, 1, 'user', 'system/user/index', 1, 'C', '0', '0', 'system:user:list', 'PersonOutline', NULL, '2026-01-12 20:27:10', 1, '2026-05-09 16:49:05', 0, '用户管理菜单');
@@ -290,11 +271,26 @@ INSERT INTO `sys_menu` VALUES (2032, '删除友链', 203, 2, '', NULL, 1, 'F', '
 INSERT INTO `sys_menu` VALUES (2034, '写博文', 0, 0, 'write', 'content/article/write/index', 1, 'C', '0', '0', 'content:article:writer', 'Pencil', 1, '2026-01-12 21:44:25', 1, '2026-05-09 16:33:53', 0, NULL);
 
 -- 站点设置菜单
-INSERT INTO `sys_menu` VALUES (103, '站点设置', 0, 1, 'settings', 'system/settings/index', 1, 'C', '0', '0', 'system:settings:list', 'SettingsOutline', NULL, '2026-01-12 20:27:10', 1, '2026-05-09 16:49:52', 0, '站点设置菜单');
+INSERT INTO `sys_menu` VALUES (103, '站点设置', 0, 1, 'settings', 'system/settings/index', 1, 'C', '0', '0', 'system:settings:list', 'GridOutline', NULL, '2026-01-12 20:27:10', 1, '2026-05-09 16:49:52', 0, '站点设置菜单');
 INSERT INTO `sys_menu` VALUES (1024, '查询站点设置', 103, 1, '', NULL, 1, 'F', '0', '0', 'system:settings:query', 'SearchOutline', NULL, '2026-01-12 20:27:10', NULL, NULL, 0, '');
 INSERT INTO `sys_menu` VALUES (1025, '修改站点设置', 103, 2, '', NULL, 1, 'F', '0', '0', 'system:settings:edit', 'CreateOutline', NULL, '2026-01-12 20:27:10', NULL, NULL, 0, '');
 
--- 站点默认配置
-INSERT INTO `site_config` VALUES (1, '个人博客', NULL, NULL, NULL, NULL, 'Admin', NULL, NULL, NULL, NULL, NULL, NULL, '2026-01-12 20:27:10', NULL, NULL, 0);
+-- 管理员账号和密码由后台 SystemInitRunner 首次启动时交互创建。
+INSERT INTO `sys_role` (`id`, `role_name`, `role_key`, `role_sort`, `status`, `create_time`) VALUES
+  (1, '超级管理员', 'admin', 1, '0', NOW()),
+  (2, '普通用户', 'common', 2, '0', NOW()),
+  (3, '博客管理员', 'blog_manager', 0, '0', NOW());
 
-SET FOREIGN_KEY_CHECKS = 1;
+INSERT INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT 1, `id` FROM `sys_menu`;
+
+-- 博客管理员管理内容和站点设置，普通用户不分配后台菜单。
+INSERT INTO `sys_role_menu` (`role_id`, `menu_id`)
+SELECT 3, `id` FROM `sys_menu`
+WHERE `id` = 2 OR `perms` LIKE 'content:%' OR `perms` LIKE 'system:settings:%';
+
+-- 站点默认配置
+INSERT INTO `site_config` (`id`, `site_name`, `author_name`, `image_domain`, `create_time`, `del_flag`)
+VALUES (1, '个人博客', 'Admin', NULL, NOW(), 0);
+
+COMMIT;

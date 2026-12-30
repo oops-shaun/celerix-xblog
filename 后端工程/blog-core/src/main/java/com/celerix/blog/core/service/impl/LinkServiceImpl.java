@@ -21,7 +21,6 @@ import org.springframework.util.StringUtils;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 @Service("linkService")
 @RequiredArgsConstructor
@@ -45,8 +44,7 @@ public class LinkServiceImpl extends ServiceImpl<LinkMapper, Link> implements Li
             cachedLinks = linkConverter.linkListToListVo(links);
 
             if (!cachedLinks.isEmpty()) {
-                redisCache.setCacheList(SystemConstants.REDIS_LINK_LIST_KEY, cachedLinks);
-                redisCache.expire(SystemConstants.REDIS_LINK_LIST_KEY, 24, TimeUnit.HOURS);
+                redisCache.setCacheList(SystemConstants.REDIS_LINK_LIST_KEY, cachedLinks, 24 * 60 * 60);
             }
         }
 

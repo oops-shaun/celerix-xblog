@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, h } from 'vue'
-import { RouterView, type RouteRecordRaw } from 'vue-router'
+import { RouterView, type Router, type RouteRecordRaw } from 'vue-router'
 import { NIcon } from 'naive-ui'
 import * as Icons from '@vicons/ionicons5'
 import { constantRoutes } from '@/router/routes'
@@ -17,6 +17,7 @@ const viewModulesMap = Object.keys(viewModules).reduce((map, key) => {
 export const usePermissionStore = defineStore('permission', () => {
     const menus = ref<any[]>([])
     const isRoutesGenerated = ref(false)
+    const removeRoutes: Array<() => void> = []
 
     const renderIcon = (iconName: string) => {
         const icon = (Icons as any)[iconName]
@@ -99,19 +100,20 @@ export const usePermissionStore = defineStore('permission', () => {
     }
 
     // 3. 构建路由与菜单
-    const buildRoutes = (backendMenus: any[]) => {
+    const buildRoutes = (backendMenus: any[], router: Router) => {
+        clearRoutes()
         const accessedRoutes = transformRoutes(backendMenus)
 
         const layoutRoute = constantRoutes.find(r => r.name === 'Layout')
         const allLayoutChildren = [...(layoutRoute?.children || []), ...accessedRoutes]
 
         menus.value = generateMenu(allLayoutChildren)
+        accessedRoutes.forEach(route => removeRoutes.push(router.addRoute('Layout', route)))
         isRoutesGenerated.value = true
-
-        return accessedRoutes
     }
 
     const clearRoutes = () => {
+        removeRoutes.splice(0).forEach(remove => remove())
         menus.value = []
         isRoutesGenerated.value = false
     }

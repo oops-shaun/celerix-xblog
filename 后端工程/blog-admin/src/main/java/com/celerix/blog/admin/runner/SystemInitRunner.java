@@ -6,6 +6,7 @@ import com.celerix.blog.core.domain.entity.Role;
 import com.celerix.blog.core.domain.entity.RoleMenu;
 import com.celerix.blog.core.domain.entity.User;
 import com.celerix.blog.core.domain.entity.UserRole;
+import com.celerix.blog.core.service.SiteConfigService;
 import com.celerix.blog.core.service.MenuService;
 import com.celerix.blog.core.service.RoleMenuService;
 import com.celerix.blog.core.service.RoleService;
@@ -32,6 +33,7 @@ import java.util.stream.Collectors;
 public class SystemInitRunner implements CommandLineRunner {
 
     private final UserService userService;
+    private final SiteConfigService siteConfigService;
     private final RoleService roleService;
     private final MenuService menuService;
     private final UserRoleService userRoleService;
@@ -95,7 +97,7 @@ public class SystemInitRunner implements CommandLineRunner {
         adminUser.setEmail("admin@admin.com");
         adminUser.setPhonenumber("13800138000");
         adminUser.setSex("0");
-        adminUser.setAvatar("https://oss.example.com/assets/sample.jpg");
+        adminUser.setAvatar(siteConfigService.imageUrl("note/2026/04/2743b11b712e0ac08722ceb6be684be3.jpg"));
         adminUser.setRemark("交互式自动创建的初始超级管理员");
         userService.save(adminUser);
 

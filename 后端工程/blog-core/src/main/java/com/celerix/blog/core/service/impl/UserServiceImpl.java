@@ -8,7 +8,6 @@ import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.RoleConverter;
 import com.celerix.blog.core.convert.UserConverter;
 import com.celerix.blog.core.domain.dto.*;
-import com.celerix.blog.core.domain.entity.LoginUser;
 import com.celerix.blog.core.domain.entity.Role;
 import com.celerix.blog.core.domain.entity.User;
 import com.celerix.blog.core.domain.entity.UserRole;
@@ -18,11 +17,11 @@ import com.celerix.blog.core.exception.SystemException;
 import com.celerix.blog.core.mapper.RoleMapper;
 import com.celerix.blog.core.mapper.UserMapper;
 import com.celerix.blog.core.mapper.UserRoleMapper;
+import com.celerix.blog.core.service.SiteConfigService;
 import com.celerix.blog.core.service.RoleService;
 import com.celerix.blog.core.service.UserRoleService;
 import com.celerix.blog.core.service.UserService;
 import com.celerix.blog.core.service.UserSessionService;
-import com.celerix.blog.core.utils.RedisCache;
 import com.celerix.blog.core.utils.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,7 +35,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.util.StringUtils;
 
 import java.util.*;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -51,7 +49,7 @@ import java.util.stream.Collectors;
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
 
     private final UserConverter userConverter;
-    private final RedisCache redisCache;
+    private final SiteConfigService siteConfigService;
     private final RoleMapper roleMapper;
     private final UserRoleMapper userRoleMapper;
     private final PasswordEncoder passwordEncoder;
@@ -98,21 +96,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .update();
 
         if (updateSuccess) {
-            // 2. 同步更新双端 Redis 会话中的用户信息
-            User fullUser = getById(userId);
-            for (String prefix : new String[]{SystemConstants.REDIS_BLOG_LOGIN_KEY, SystemConstants.REDIS_ADMIN_LOGIN_KEY}) {
-                String redisKey = prefix + userId;
-                LoginUser loginUser = redisCache.getCacheObject(redisKey);
-                if (loginUser != null) {
-                    loginUser.setUser(fullUser);
-                    long expire = redisCache.getExpire(redisKey);
-                    if (expire > 0) {
-                        redisCache.setCacheObject(redisKey, loginUser, (int) expire, TimeUnit.SECONDS);
-                    } else {
-                        redisCache.setCacheObject(redisKey, loginUser, 24, TimeUnit.HOURS);
-                    }
-                }
-            }
+            userSessionService.refreshUserSessions(getById(userId));
             return true;
         }
         return false;
@@ -197,8 +181,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean addUser(AddUserDto addUserDto) {
+        if (!SecurityUtils.isAdmin() && !addUserDto.getRoleIds().isEmpty()) {
+            throw new SystemException(AppHttpCodeEnum.NO_OPERATOR_AUTH, "只有超级管理员可以分配用户角色");
+        }
         // 1. 准备数据：转换对象 & 密码加密
         User user = userConverter.toUser(addUserDto);
+        if (!StringUtils.hasText(user.getAvatar())) {
+            user.setAvatar(siteConfigService.imageUrl("avatar/default-avatar.png"));
+        }
         user.setPassword(passwordEncoder.encode(addUserDto.getPassword()));
 
         try {
@@ -344,15 +334,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             // 权限变动、账号停用或密码被改，统统踢出下线
             userSessionService.clearUserSessions(user.getId());
         } else {
-            // 仅仅是修改了基本信息，同步更新 Redis Session
-            String redisKey = SystemConstants.REDIS_BLOG_LOGIN_KEY + user.getId();
-            LoginUser loginUser = redisCache.getCacheObject(redisKey);
-            if (loginUser != null) {
-                User fullUser = getById(user.getId());
-                loginUser.setUser(fullUser);
-                long expire = redisCache.getExpire(redisKey);
-                redisCache.setCacheObject(redisKey, loginUser, expire > 0 ? (int) expire : 86400, TimeUnit.SECONDS);
-            }
+            userSessionService.refreshUserSessions(getById(user.getId()));
         }
 
         return true;

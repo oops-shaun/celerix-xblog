@@ -1,15 +1,16 @@
 -- ============================================================
 -- 站点设置功能 — 安全增量 SQL（不删除现有数据）
--- 在已有的 xblog_db 数据库上执行即可
+-- 仅用于缺少站点设置的旧库。新库使用 init_db.sql。
 -- ============================================================
 USE `xblog_db`;
+SET NAMES utf8mb4;
 
 -- ----------------------------
 -- 1. 创建 site_config 表（如不存在）
 -- ----------------------------
 CREATE TABLE IF NOT EXISTS `site_config` (
   `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
-  `site_name` varchar(100) DEFAULT '个人博客' COMMENT '站点名称',
+  `site_name` varchar(100) DEFAULT '' COMMENT '站点名称',
   `site_logo` varchar(500) DEFAULT NULL COMMENT '站点Logo URL',
   `site_favicon` varchar(500) DEFAULT NULL COMMENT 'Favicon URL',
   `site_description` varchar(500) DEFAULT NULL COMMENT '站点描述(SEO description)',
@@ -40,7 +41,7 @@ WHERE NOT EXISTS (SELECT 1 FROM `site_config` WHERE id = 1);
 -- 3. 新增站点设置菜单（如不存在）
 -- ----------------------------
 INSERT INTO `sys_menu` (id, menu_name, parent_id, order_num, path, component, is_frame, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, del_flag, remark)
-SELECT 103, '站点设置', 0, 1, 'settings', 'system/settings/index', 1, 'C', '0', '0', 'system:settings:list', 'SettingsOutline', NULL, NOW(), 1, NOW(), 0, '站点设置菜单'
+SELECT 103, '站点设置', 0, 1, 'settings', 'system/settings/index', 1, 'C', '0', '0', 'system:settings:list', 'GridOutline', NULL, NOW(), 1, NOW(), 0, '站点设置菜单'
 WHERE NOT EXISTS (SELECT 1 FROM `sys_menu` WHERE id = 103);
 
 INSERT INTO `sys_menu` (id, menu_name, parent_id, order_num, path, component, is_frame, menu_type, visible, status, perms, icon, create_by, create_time, update_by, update_time, del_flag, remark)

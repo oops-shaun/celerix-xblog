@@ -17,10 +17,6 @@ public class MyMetaObjectHandler implements MetaObjectHandler {
             // 匿名操作或未登录时，userId 为 -1 或 null
             userId = -1L;
         }
-        // 默认头像设置
-        if (getFieldValByName("avatar", metaObject) == null) {
-            setFieldValByName("avatar", "http://www.example.org/avatar/default-avatar.jpg", metaObject);
-        }
         this.setFieldValByName("createTime", new Date(), metaObject);
         this.setFieldValByName("createBy", userId, metaObject);
         this.setFieldValByName("updateTime", new Date(), metaObject);

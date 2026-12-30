@@ -1,7 +1,6 @@
 package com.celerix.blog.core.service.impl;
 
 import com.celerix.blog.core.constants.SystemConstants;
-import com.celerix.blog.core.convert.UserConverter;
 import com.celerix.blog.core.domain.ResponseResult;
 import com.celerix.blog.core.domain.dto.AdminUserLoginDto;
 import com.celerix.blog.core.domain.entity.LoginUser;
@@ -40,7 +39,6 @@ public class AdminLoginServiceImpl implements AdminLoginService {
     private final AuthenticationManager authenticationManager;
     private final JwtUtils jwtUtils;
     private final RedisCache redisCache; // 假设你封装了 RedisTemplate
-    private final UserConverter userConverter;
     private final ApplicationEventPublisher eventPublisher;
     private final HttpServletRequest request;
     private final MenuServiceImpl menuService;
@@ -120,6 +118,11 @@ public class AdminLoginServiceImpl implements AdminLoginService {
         }
 
         LoginUser loginUser = (LoginUser) authenticate.getPrincipal();
+        if (!loginUser.canAccessAdmin()) {
+            String msg = "当前账号没有后台访问权限";
+            eventPublisher.publishEvent(new LoginEvent(username, SystemConstants.LOG_FAIL, msg, ip, ua));
+            throw new SystemException(AppHttpCodeEnum.NO_OPERATOR_AUTH, msg);
+        }
         String userId = loginUser.getUser().getId().toString();
 
         // 7. 生成 JWT
@@ -169,12 +172,12 @@ public class AdminLoginServiceImpl implements AdminLoginService {
         LoginUser loginUser = SecurityUtils.getLoginUser();
         Long userId = loginUser.getUser().getId();
         // 权限
-        Set<String> perms = menuService.selectPermsByUserId(userId);
+        Set<String> perms = SecurityUtils.isAdmin(userId)
+                ? menuService.selectPermsByUserId(userId) : loginUser.getPermissions();
         // 角色
         Set<String> roleKeys = roleService.selectRoleKeyByUserId(userId);
         // 基本信息
-        User user = loginUser.getUser();
-        UserInfoVo userInfoVo = userConverter.usertoUserInfoVo(user);
+        UserInfoVo userInfoVo = userService.userInfo();
         // 封装为Vo
         AdminUserInfoVo adminUserInfoVo = new AdminUserInfoVo(userInfoVo, perms, roleKeys);
         return adminUserInfoVo;

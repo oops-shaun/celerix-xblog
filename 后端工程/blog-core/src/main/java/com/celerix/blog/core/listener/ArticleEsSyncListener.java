@@ -1,6 +1,7 @@
 package com.celerix.blog.core.listener;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.document.ArticleEsDoc;
 import com.celerix.blog.core.document.ArticleEsRepository;
 import com.celerix.blog.core.domain.entity.Article;
@@ -14,7 +15,7 @@ import com.celerix.blog.core.service.CategoryService;
 import com.celerix.blog.core.service.TagService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.event.EventListener;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
@@ -35,7 +36,7 @@ public class ArticleEsSyncListener {
     private final TagService tagService;
 
     @Async("taskExecutor")
-    @EventListener
+    @TransactionalEventListener(fallbackExecution = true)
     public void handleArticleSyncEvent(ArticleSyncEvent event) {
         Collection<Long> ids = event.getArticleIds();
         if (CollectionUtils.isEmpty(ids)) {
@@ -52,7 +53,14 @@ public class ArticleEsSyncListener {
             }
 
             // ================= 2. 处理批量新增/更新 =================
-            List<Article> articles = articleMapper.selectBatchIds(ids);
+            List<Article> articles = articleMapper.selectBatchIds(ids).stream()
+                    .filter(article -> String.valueOf(SystemConstants.ARTICLE_STATUS_NORMAL).equals(article.getStatus()))
+                    .toList();
+            Set<Long> unpublished = new HashSet<>(ids);
+            articles.forEach(article -> unpublished.remove(article.getId()));
+            if (!unpublished.isEmpty()) {
+                articleEsRepository.deleteAllById(unpublished);
+            }
             if (CollectionUtils.isEmpty(articles)) {
                 return;
             }

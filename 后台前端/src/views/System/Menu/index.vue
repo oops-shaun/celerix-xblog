@@ -42,7 +42,7 @@
 
     <n-card :bordered="false" class="table-card">
       <div class="table-toolbar">
-        <n-button type="primary" @click="handleAdd()">
+        <n-button v-if="can('system:menu:add')" type="primary" @click="handleAdd()">
           <template #icon><n-icon :component="AddOutline" /></template>新增菜单
         </n-button>
       </div>
@@ -175,6 +175,7 @@
 </template>
 
 <script setup lang="ts">
+import { useUserStore } from '@/stores/modules/user'
 import { ref, onMounted, h, computed } from 'vue'
 import {
   NButton, NTag, NSpace, NIcon, useMessage, useDialog,
@@ -184,6 +185,7 @@ import { SearchOutline, RefreshOutline, AddOutline, AppsOutline } from '@vicons/
 import * as Icons from '@vicons/ionicons5'
 import { listMenuApi, treeSelectMenuApi, getMenuApi, addMenuApi, updateMenuApi, deleteMenuApi, type Menu, type MenuForm } from '@/api/system/menu'
 
+const { can } = useUserStore()
 const message = useMessage()
 const dialog = useDialog()
 
@@ -278,9 +280,9 @@ const columns: DataTableColumns<Menu> = [
   {
     title: '操作', key: 'actions', width: 240, align: 'center',
     render: (row) => h(NSpace, { justify: 'center' }, () => [
-      h(NButton, { size: 'small', type: 'info', ghost: true, onClick: () => handleEdit(row) }, () => '修改'),
-      h(NButton, { size: 'small', type: 'primary', ghost: true, onClick: () => handleAdd(row) }, () => '新增'),
-      h(NButton, { size: 'small', type: 'error', ghost: true, onClick: () => handleDelete(row) }, () => '删除')
+      can('system:menu:edit') && h(NButton, { size: 'small', type: 'info', ghost: true, onClick: () => handleEdit(row) }, () => '修改'),
+      can('system:menu:add') && h(NButton, { size: 'small', type: 'primary', ghost: true, onClick: () => handleAdd(row) }, () => '新增'),
+      can('system:menu:remove') && h(NButton, { size: 'small', type: 'error', ghost: true, onClick: () => handleDelete(row) }, () => '删除')
     ])
   }
 ]

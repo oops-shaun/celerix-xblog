@@ -14,7 +14,6 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 @Component
 @Slf4j
@@ -39,6 +38,8 @@ public class HotArticleRunner implements CommandLineRunner {
         articleMapper.selectPage(page, queryWrapper);
         List<Article> articles = page.getRecords();
 
+        String key = SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY;
+        redisCache.deleteObject(key);
         if (articles.isEmpty()) {
             log.info("暂无文章数据，跳过热点文章预热");
             return;
@@ -52,10 +53,7 @@ public class HotArticleRunner implements CommandLineRunner {
         // 3. 写入 Redis 缓存
         // 保持与 Service 一致的 Key 和过期时间 (10分钟)
         // 【修复】先删除，再存储
-        String key = SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY;
-        redisCache.deleteObject(key); // 防止重启后追加重复数据
-        redisCache.setCacheList(key, hotArticleVos);
-        redisCache.expire(key, 10 * 60);
+        redisCache.setCacheList(key, hotArticleVos, 10 * 60);
 
         log.info("热点文章预热完成，缓存 {} 条数据", hotArticleVos.size());
     }

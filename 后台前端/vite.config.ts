@@ -35,10 +35,10 @@ export default defineConfig({
   server: {
     port: 5174,
     proxy: {
-      '/api': {
+      '/prod-api': {
         target: 'http://127.0.0.1:7777',
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, '') // 这样你的 axios 请求 baseURL 填 /api 即可
+        rewrite: (path) => path.replace(/^\/prod-api/, '')
       }
     }
   }

@@ -4,6 +4,9 @@ import { useRouter, useRoute } from 'vue-router'
 import { FlameOutline, EyeOutline } from '@vicons/ionicons5'
 import { NIcon } from 'naive-ui'
 import { getHotArticleListApi } from '@/api/article'
+import { useSiteStore } from '@/stores/modules/site'
+
+const siteStore = useSiteStore()
 
 const router = useRouter()
 const route = useRoute()
@@ -47,7 +50,7 @@ const goToDetail = (id: number) => router.push(`/Article/${id}`)
         >
           <div class="hot-item-content">
             <div class="thumbnail-wrapper">
-              <img :src="item.thumbnail || 'https://oss.example.com/assets/sample.jpg'" alt="cover" />
+              <img :src="item.thumbnail || siteStore.defaultCover" alt="cover" />
             </div>
             <div class="article-info">
               <div class="hot-title" :title="item.title">{{ item.title }}</div>

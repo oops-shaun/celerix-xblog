@@ -1,6 +1,7 @@
 package com.celerix.blog.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.celerix.blog.core.constants.SystemConstants;
 import com.celerix.blog.core.convert.MenuConverter;
@@ -8,6 +9,7 @@ import com.celerix.blog.core.domain.ResponseResult;
 import com.celerix.blog.core.domain.dto.AddMenuDto;
 import com.celerix.blog.core.domain.dto.UpdateMenuDto;
 import com.celerix.blog.core.domain.entity.Menu;
+import com.celerix.blog.core.domain.entity.RoleMenu;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.exception.SystemException;
 import com.celerix.blog.core.mapper.MenuMapper;
@@ -60,7 +62,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
             throw new SystemException(AppHttpCodeEnum.SYSTEM_ERROR, "存在子菜单不允许删除");
         }
         // 2. 删除角色菜单关系记录
-        roleMenuMapper.deleteById(menuId);
+        roleMenuMapper.delete(Wrappers.<RoleMenu>lambdaQuery().eq(RoleMenu::getMenuId, menuId));
 
         // 3. 逻辑删除菜单
         return removeById(menuId);

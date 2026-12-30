@@ -6,7 +6,10 @@ import org.springframework.data.redis.core.BoundSetOperations;
 import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.*;
 import java.util.concurrent.TimeUnit;
@@ -128,16 +131,35 @@ public class RedisCache {
         return count != null ? count : 0;
     }
 
-    /**
-     * 缓存List数据
-     *
-     * @param key      缓存的键值
-     * @param dataList 待缓存的List数据
-     * @return 缓存的对象
-     */
-    public <T> long setCacheList(final String key, final List<T> dataList) {
-        Long count = redisTemplate.opsForList().rightPushAll(key, dataList);
-        return count == null ? 0 : count;
+    public void afterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
+    }
+
+    public void invalidateAfterCommit(String... keys) {
+        afterCommit(() -> deleteObject(Arrays.asList(keys)));
+    }
+
+    // 只填充一次完整列表并同时设置过期时间，避免并发未命中时重复追加。
+    private static final DefaultRedisScript<Long> CACHE_LIST = new DefaultRedisScript<>("""
+            if redis.call('EXISTS', KEYS[1]) == 1 then return 0 end
+            for i = 2, #ARGV do redis.call('RPUSH', KEYS[1], ARGV[i]) end
+            return redis.call('EXPIRE', KEYS[1], ARGV[1])
+            """, Long.class);
+
+    public void setCacheList(String key, List<?> dataList, long ttlSeconds) {
+        List<Object> args = new ArrayList<>(dataList.size() + 1);
+        args.add(ttlSeconds);
+        args.addAll(dataList);
+        redisTemplate.execute(CACHE_LIST, List.of(key), args.toArray());
     }
 
     /**

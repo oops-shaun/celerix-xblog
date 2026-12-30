@@ -1,15 +1,15 @@
 package com.celerix.blog.web.job;
 
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.celerix.blog.core.constants.SystemConstants;
-import com.celerix.blog.core.domain.entity.Article;
-import com.celerix.blog.core.service.ArticleService;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.celerix.blog.core.utils.RedisCache;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 
 @Component
@@ -18,26 +18,25 @@ import java.util.Map;
 public class UpdateViewCountJob {
 
     private final RedisCache redisCache;
-    private final ArticleService articleService;
+    private final JdbcTemplate jdbcTemplate;
 
     /**
      * 每隔 10 分钟执行一次同步
      */
     @Scheduled(cron = "0 0/10 * * * ?")
     public void updateViewCount() {
-        Map<String, Integer> viewCountMap = redisCache.getCacheMap(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY);
-
-        if (viewCountMap == null || viewCountMap.isEmpty()) {
+        Map<String, Number> counts = redisCache.getCacheMap(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY);
+        if (counts == null || counts.isEmpty()) {
             return;
         }
-
-        int count = 0;
-        for (Map.Entry<String, Integer> entry : viewCountMap.entrySet()) {
-            articleService.update(new LambdaUpdateWrapper<Article>()
-                    .eq(Article::getId, Long.valueOf(entry.getKey()))
-                    .set(Article::getViewCount, entry.getValue().longValue()));
-            count++;
+        List<Object[]> rows = counts.entrySet().stream()
+                .map(e -> new Object[]{e.getValue().longValue(), Long.valueOf(e.getKey()), e.getValue().longValue()})
+                .toList();
+        // 计数同步不属于内容编辑，不触发实体的审计字段自动填充。
+        int[] updated = jdbcTemplate.batchUpdate("UPDATE blog_article SET view_count = ? WHERE id = ? AND del_flag = 0 "
+                + "AND COALESCE(view_count, 0) < ?", rows);
+        if (Arrays.stream(updated).anyMatch(n -> n != 0)) {
+            redisCache.deleteObject(SystemConstants.REDIS_HOT_ARTICLE_LIST_KEY);
         }
-        log.info("定时任务：已同步 {} 篇文章的浏览量到数据库", count);
     }
 }

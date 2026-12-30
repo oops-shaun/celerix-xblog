@@ -6,6 +6,7 @@ import com.celerix.blog.core.domain.vo.ArticleSearchVo;
 import com.celerix.blog.core.domain.vo.PageVo;
 import com.celerix.blog.core.document.ArticleEsDoc;
 import com.celerix.blog.core.service.EsSearchService;
+import com.celerix.blog.core.utils.RedisCache;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -28,6 +29,7 @@ import java.util.List;
 public class EsSearchServiceImpl implements EsSearchService {
 
     private final ElasticsearchOperations elasticsearchOperations;
+    private final RedisCache redisCache;
 
     @Override
     public PageVo<ArticleSearchVo> searchArticle(String keyword, Integer pageNum, Integer pageSize) {
@@ -82,6 +84,15 @@ public class EsSearchServiceImpl implements EsSearchService {
             resultList.add(vo);
         }
 
+        if (!resultList.isEmpty()) {
+            List<String> ids = resultList.stream().map(vo -> vo.getId().toString()).toList();
+            List<Number> counts = redisCache.getMultiCacheMapValue(SystemConstants.REDIS_ARTICLE_VIEWCOUNT_KEY, ids);
+            for (int i = 0; i < counts.size(); i++) {
+                if (counts.get(i) != null) {
+                    resultList.get(i).setViewCount(counts.get(i).longValue());
+                }
+            }
+        }
         return new PageVo<>(resultList, searchHits.getTotalHits());
     }
 }

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { loginApi, getUserPermsApi, logoutApi } from '@/api/login'
 import type { AdminUserLoginDto, UserInfoVo } from '@/types/entity'
 import { usePermissionStore } from "@/stores/modules/permission"
@@ -11,6 +11,8 @@ export const useUserStore = defineStore('admin-user', () => {
     const roles = ref<string[]>(JSON.parse(localStorage.getItem('admin-roles') || '[]'))
     const permissions = ref<string[]>(JSON.parse(localStorage.getItem('admin-permissions') || '[]'))
 
+    const isSuperAdmin = computed(() => String(userInfo.value?.id) === '1')
+    const can = (permission: string) => isSuperAdmin.value || permissions.value.includes(permission)
     const showReloginModal = ref(false)
 
     /**
@@ -20,8 +22,15 @@ export const useUserStore = defineStore('admin-user', () => {
         const res = await loginApi(loginForm)
         if (res.code === 200) {
             // 🌟 核心修改：不再接管和保存 token
+            const previousId = userInfo.value?.id
+            const previousPermissions = permissions.value
             await fetchUserPerms()
             showReloginModal.value = false
+            if (previousId !== userInfo.value?.id || previousPermissions.length !== permissions.value.length
+                || previousPermissions.some(p => !permissions.value.includes(p))) {
+                if (previousId !== userInfo.value?.id) localStorage.removeItem('article_full_form_draft')
+                window.location.replace('/dashboard')
+            }
             return true
         }
         return false
@@ -76,7 +85,7 @@ export const useUserStore = defineStore('admin-user', () => {
 
     return {
         // 🌟 核心修改：不再对外暴露 token 属性
-        userInfo, roles, permissions,
+        userInfo, roles, permissions, can, isSuperAdmin,
         login, fetchUserPerms, logout, clearLocalState,
         showReloginModal, silentLogin
     }
