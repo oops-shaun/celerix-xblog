@@ -17,7 +17,7 @@
 |---|---|---|---|---|
 | 日常开发 | `xblog-dev` | `dev` | `.env.dev.local` | 保留，反复使用 |
 | 发版验收 | `xblog-qa` | `test` | `.env.qa.local` | 单独建库，测完删卷 |
-| 线上 | 已有服务器 | 核对当前服务配置 | 保持服务器原值 | 先备份，再考虑升级 |
+| 线上 | 已有服务器 | 两个服务均用 prod | 保持服务器原值 | 先备份，再考虑升级 |
 
 <a id="prepare"></a>
 ## 1. 本机准备
@@ -123,7 +123,7 @@ docker @dc exec -T storage mc cp --attr 'Content-Type=image/svg+xml' /tmp/sample
 | 1 | blog-admin · AdminWebApplication | 127.0.0.1:7777 |
 | 2 | blog-web · BlogWebApplication | 127.0.0.1:8888 |
 
-两项配置都选 JDK 21。日常使用程序参数 `--spring.profiles.active=dev --spring.config.location=classpath:/`，验收将 `dev` 换成 `test`。在环境变量中加载相应的本机文件，若 IDE 没有文件导入选项，就手动填入同名变量。两端都要有 `XB_DB_PASSWORD`、`XB_REDIS_PASSWORD`、`XB_JWT`、`XB_STORAGE_PASSWORD`。默认不启用搜索。清掉运行配置中旧的 `SPRING_*` 连接覆盖值。确认控制台显示选中的 Profile。
+两项配置都选 JDK 21。日常使用程序参数 `--spring.profiles.active=dev --spring.config.location=classpath:/`，验收将 `dev` 换成 `test`。也可以在 IDEA 的“有效配置文件”中只填 `dev` 或 `test`，程序实参仅保留 `--spring.config.location=classpath:/`。在环境变量中加载相应的本机文件，若 IDE 没有文件导入选项，就手动填入同名变量。两端都要有 `XB_DB_PASSWORD`、`XB_REDIS_PASSWORD`、`XB_JWT`、`XB_STORAGE_PASSWORD`。默认不启用搜索。清掉运行配置中旧的 `SPRING_*` 连接覆盖值。确认控制台显示选中的 Profile。
 
 首次启动 Admin 时，控制台会等待输入密码。输入本机文件里的 `XB_USER_PASSWORD` 对应值，等到 admin 初始化成功。IDEA 控制台可能回显。发现已有 admin 时会跳过，后续改配置文件不会更改账号密码。
 
@@ -176,7 +176,7 @@ npm.cmd run dev -- --host 127.0.0.1 --port 5174 --strictPort
 
 ### 3.4 需要全文搜索时
 
-本机使用 Elasticsearch 8.12.0 和匹配的 IK，线上版本尚未核对。先执行 `docker --context desktop-linux image inspect xblog-local-es:8.12.0-ik --format '{{.Id}}'`。若已有镜像，直接执行下一段的启动命令。仅在缺失镜像时，按 [Dockerfile](docker/elasticsearch/Dockerfile) 准备临时构建目录。
+本机使用 Elasticsearch 8.12.0 和匹配的 IK。生产环境应核对 Elasticsearch、IK 和 Java 客户端的版本。变更搜索逻辑后要单独验证线上查询。先执行 `docker --context desktop-linux image inspect xblog-local-es:8.12.0-ik --format '{{.Id}}'`。若已有镜像，直接执行下一段的启动命令。仅在缺失镜像时，按 [Dockerfile](docker/elasticsearch/Dockerfile) 准备临时构建目录。
 
 ```powershell
 $ik = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("xblog-ik-" + [guid]::NewGuid()))
@@ -284,7 +284,7 @@ docker --context desktop-linux volume ls --filter label=com.docker.compose.proje
 <a id="build"></a>
 ## 7. 一次构建，验收后上传同一份文件
 
-选定 dev 上的提交，工作区应干净。`main` 最初指向本地整理基线 `edad00e`，不能据此判断线上版本。每次候选用完整提交号追溯，正式上线成功后再打本地标签。
+选定 dev 上的提交，工作区应干净。main 跟踪最近一次完整发布。记录真实运行版本时同时保存提交号和发布清单摘要，回退也要单独记下。正式上线成功后再打本地标签。
 
 在根目录执行 1.2 后构建。先暂停占用 JAR 或 node_modules 的进程。逐条确认退出码为 0，后端看测试汇总和 BUILD SUCCESS，前端看类型检查和构建结果。不要跳过失败的测试。
 
@@ -340,135 +340,239 @@ $hashes = Get-ChildItem -File -Recurse | Where-Object Name -ne 'checksums.sha256
 <a id="release"></a>
 ## 8. Xftp + Xshell 手动发布
 
-### 8.1 先弄清服务器实际怎么跑
+下表仅为示例。请在仓库外记录自己的部署路径、服务名、域名和备份时间，执行命令前逐项替换。
 
-以下只读命令用来核对服务、目录与启动方式。请将示例替换为实际值，并在本地保管结果。
+| 项目 | 示例 |
+|---|---|
+| 后端 | /srv/example/app，包含 blog-admin.jar 和 blog-web.jar |
+| 管理后台 | admin.example.com → /srv/example/sites/admin |
+| 博客 | blog.example.com → /srv/example/sites/web |
+| 数据库容器 | example-mysql |
+
+每次用新的候选目录、备份时间和标签。只发单个组件时只切对应组件，并单独记录它的版本。下列命令在同一个 Xshell Bash 会话分段运行，遇错就停。中途重连要重新确认变量值，避免把旧备份当成本次备份。
+
+### 8.1 上传和上线前检查
+
+用 Xftp 二进制传输至 `/srv/example/app/releases/新候选目录名/`，直接包含 `admin`、`web`、两个 JAR 和 `checksums.sha256`。在终端进入该目录。核对清单自身的摘要与笔记本 `Get-FileHash .\checksums.sha256` 一致，再检查所有文件。
 
 ```bash
-docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Ports}}'
-systemctl list-units --type=service --all | grep -Ei 'blog|java|nginx'
-systemctl show blog-admin blog-web -p WorkingDirectory -p FragmentPath -p EnvironmentFiles
-nginx -T 2>&1 | grep -E 'server_name |root |alias |proxy_pass '
-df -h
+RELEASE_DIR=$(pwd -P)
+APP_DIR=/srv/example/app
+printf '%s\n' "$RELEASE_DIR"
+sha256sum checksums.sha256
+sha256sum -c checksums.sha256 --quiet && echo '候选文件通过校验'
+systemctl is-active blog-admin blog-web nginx
+docker ps --format 'table {{.Names}}\t{{.Status}}'
+free -m
+df -h "$APP_DIR" /srv/example/sites
 ```
 
-核对服务实际使用的 JAR 路径、Java 21、配置来源、运行用户、两个静态目录、域名、代理路径和原有启动命令。若由其他进程管理器托管，按原方式操作。先打开线上博客、详情和后台，记录发布前的正常状态。
+先看现网首页、后台和已知关键词的搜索结果，记录原有问题。用 `docker exec -it example-mysql mysql --default-character-set=utf8mb4 -uroot -p xblog_db` 在生产库检查第 5 节涉及的结构差异，记录业务数量。不要把用户明细、数据库文件、密码或完整启动日志贴到聊天里。
 
-### 8.2 上传、备份、切换
+```sql
+SELECT ENGINE, COUNT(*) FROM information_schema.TABLES
+WHERE TABLE_SCHEMA='xblog_db' AND TABLE_TYPE='BASE TABLE' GROUP BY ENGINE;
+SELECT COUNT(*) AS all_articles,
+       SUM(status='0' AND del_flag=0) AS published FROM blog_article;
+SELECT COUNT(*) AS all_users, SUM(del_flag=0) AS current_users,
+       SUM(user_name='admin' AND status='0' AND del_flag=0) AS active_admin FROM sys_user;
+```
 
-1. **上传到临时目录**。Xftp 用二进制传输，把这一版传到服务器单独的版本目录，不覆盖当前运行目录。Xshell 进入该目录执行 `sha256sum -c checksums.sha256`。任何一项失败都先重传。
-2. **保留退路**。记下当前版本、时间和目录。把旧 JAR、两套完整静态文件、服务配置和反向代理配置备份到非公开目录，保留文件属主与权限。检查是否有软链接、外置配置、上传文件或持久化目录，避免随程序一起替换。
-3. **备份数据库**。涉及数据写入或结构变更，先暂停写入及定时任务。确认库名后再按下例操作。备份文件应保存在受限目录，不能放在网站根目录。
+注意区分原始行数与前台显示数量。前台统计排除逻辑删除的记录，文章还要求已发布，部分统计有缓存。若 active_admin 不为 1，先检查账号初始化，避免后台服务启动时等待输入密码。
 
-以下示例只适用于已核实容器名为 `example-mysql`、库为 `xblog_db`、可交互使用 MySQL root 的情况。每条成功再继续。密码在提示时输入。
+### 8.2 备份程序、配置和 MySQL
+
+在服务器执行以下命令，记下输出目录。服务主文件和补充配置要一起备份。服务若另有外置配置、证书或图片存储，也要单独确认恢复来源。
 
 ```bash
 umask 077
-backup="$HOME/xblog-backups/$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$backup"
-dump="/tmp/xblog-$(date +%Y%m%d-%H%M%S).sql"
-docker exec -it example-mysql mysqldump -uroot -p --single-transaction --no-tablespaces --routines --events --triggers --set-gtid-purged=OFF --result-file="$dump" xblog_db
-docker cp "example-mysql:$dump" "$backup/xblog_db.sql"
-test -s "$backup/xblog_db.sql" && tail -n 2 "$backup/xblog_db.sql"
-sha256sum "$backup/xblog_db.sql"
+BACKUP_DIR="/srv/example/app/backup/$(date +%Y%m%d_%H%M%S)"
+(
+set -eu
+mkdir "$BACKUP_DIR"
+mkdir "$BACKUP_DIR"/{backend,frontend,database,config}
+cp -a /srv/example/app/blog-{admin,web}.jar "$BACKUP_DIR/backend/"
+cp -a /srv/example/sites/{admin,web} "$BACKUP_DIR/frontend/"
+cp -a /etc/systemd/system/blog-{admin,web}.service{,.d} /etc/nginx "$BACKUP_DIR/config/"
+du -sh "$BACKUP_DIR"/*
+)
+echo "$BACKUP_DIR"
 ```
 
-确认导出返回成功、文件大小合理、有完成标记，在同一终端核对 `echo "$dump"` 后用 `docker exec example-mysql rm -- "$dump"` 清除本次容器内的临时副本。重要变更前在隔离环境试恢复，核对关键表、文章数量和登录。数据库备份不含对象存储文件，涉及图片删除或迁移要单独备份对象。
-
-4. **处理增量**。只执行本次明确需要、已演练过且可兼容旧程序的 SQL。先确认备份和恢复路径。若无法兼容旧程序，安排维护窗口并提前写好数据回退步骤。
-5. **切换应用**。服务备份和替换命令见 8.3。仅改前端时切换对应静态目录，无需重启 Java。后端变更先停止受影响服务，再替换对应 JAR，保持属主和权限，按原方式启动。共享模块变化要同时验证两个应用。前端先备齐所有静态资源，最后切换入口，保留上一版资源以照顾已打开的页面。
-6. **确认上线**。下例仅在服务名和端口均已核实后使用。服务正常还需在真实域名打开首页、文章详情、后台登录、刷新和搜索，检查接口响应和图片。避免在生产做批量域名替换等写入测试。验证完成后恢复写入并观察日志。
+已确认全部为 InnoDB 时可按下面的方法在线导出。导出中不要改表。若有破坏性变更，先暂停写入和相关任务，安排恢复演练。MySQL 密码在提示时输入。
 
 ```bash
-systemctl is-active blog-admin blog-web
-journalctl -u blog-admin -u blog-web --since '10 minutes ago' --no-pager -n 100
-curl -fsS http://127.0.0.1:8888/site/info
+(
+set -eu
+cd "$BACKUP_DIR/database"
+test ! -e xblog_db.sql
+tmp=$(docker exec example-mysql mktemp /tmp/xblog-db.XXXXXXXX)
+trap 'docker exec example-mysql rm -f -- "$tmp"' EXIT
+docker exec -it example-mysql mysqldump -uroot -p \
+  --default-character-set=utf8mb4 --single-transaction --quick \
+  --routines --triggers --events --no-tablespaces --set-gtid-purged=OFF \
+  --result-file="$tmp" xblog_db
+docker cp "example-mysql:$tmp" ./xblog_db.sql
+chmod 600 xblog_db.sql
+test -s xblog_db.sql
+grep -c '^CREATE TABLE' xblog_db.sql
+tail -1 xblog_db.sql | grep '^-- Dump completed'
+sha256sum xblog_db.sql > xblog_db.sql.sha256
+sha256sum -c xblog_db.sql.sha256
+)
 ```
 
-### 8.3 常用的服务器命令
+建表数应与当前生产库一致（v1.0.0 为 15）。用 Xftp 下载整个时间目录到本机 `XBlog-backups`，核对数据库文件摘要。校验只能发现文件变化，恢复能力须在隔离库试导入后确认。旧库不运行 V001 或样例 SQL。只按演练结果执行当前版本所需的增量变更。
 
-下面以两个 systemd 服务、普通 JAR 文件和两个普通静态目录为例。**只有这些路径与服务名已经核实、目录内没有软链接和持久化上传文件时才照用**。保持在同一个 Xshell 会话，沿用上面的 `$backup`。如果这次没有导出数据库，先单独执行 8.2 中创建备份目录的前三行。
+### 8.3 逐个切换后端
+
+先换 `blog-admin`，验证后改第一行换 `blog-web`，一次只停一个。确认两个服务均使用 prod 配置。调整服务配置后才需要 `systemctl daemon-reload`。
 
 ```bash
-test -d "$backup" && ls -ld /srv/example/app/blog-{admin,web}.jar /srv/example/sites/{web,admin}
+svc=blog-admin
+(
+set -eu
+case "$svc" in blog-admin|blog-web) ;; *) exit 1 ;; esac
+cd "$APP_DIR"
+cmp "$svc.jar" "$BACKUP_DIR/backend/$svc.jar"
+install -o root -g root -m 644 "$RELEASE_DIR/$svc.jar" "$svc.jar.new"
+cmp "$RELEASE_DIR/$svc.jar" "$svc.jar.new"
+)
 ```
 
-先备份程序，再执行 8.2 第 5 步的替换操作。若创建目录失败或复制报错就停止，另查原因。
+确认上段成功再停止。检查 MainPID 为 0，状态 inactive，目标端口已经释放。遇到 failed 先查退出原因。结合日志确认是否超时或被强制终止。
 
 ```bash
-mkdir "$backup/app"
-cp -a /srv/example/app/blog-admin.jar /srv/example/app/blog-web.jar "$backup/app/"
-cp -a /srv/example/sites/web /srv/example/sites/admin "$backup/app/"
-ls -lah "$backup/app"
+systemctl stop "$svc"
+systemctl show "$svc" -p MainPID -p ActiveState -p Result -p ExecMainStatus
+ss -lntp | grep -E ':7777 |:8888 '
+free -m
 ```
 
-例如这次只改管理端后端。在已校验的候选目录内执行第一行，确认服务已停。执行第二行复制文件，检查文件归属、权限与备份一致后再启动。其他模块同理，未变更的服务不用停。
+只在目标服务停止后切换。启动后等待约 30 秒，再查看状态和日志。
 
 ```bash
-systemctl stop blog-admin
-cp -- ./blog-admin.jar /srv/example/app/blog-admin.jar
-ls -l /srv/example/app/blog-admin.jar "$backup/app/blog-admin.jar"
-systemctl start blog-admin
-systemctl is-active blog-admin
-journalctl -u blog-admin -n 60 --no-pager
+mv -fT "$APP_DIR/$svc.jar.new" "$APP_DIR/$svc.jar" && systemctl start "$svc"
 ```
-
-该服务若启动失败且旧程序与当前数据库兼容，执行以下回退。若已断开重连，先重新指定并核实 `$backup` 是这次切换之前的备份目录。
 
 ```bash
-test -s "$backup/app/blog-admin.jar" && systemctl stop blog-admin &&
-  cp -a -- "$backup/app/blog-admin.jar" /srv/example/app/blog-admin.jar &&
-  systemctl start blog-admin
-systemctl is-active blog-admin
+systemctl show "$svc" -p MainPID -p ActiveState -p SubState -p NRestarts
+journalctl -u "$svc" --since '5 minutes ago' --no-pager |
+  grep -Ei 'profile is active|Started (Admin|Blog)WebApplication|Application run failed|Tomcat started'
+free -m
 ```
 
+管理端匿名请求应返回 JSON 业务码 401，随后用浏览器登录验证。博客端站点信息与搜索应返回业务码 200，用已知关键词复核真实结果。
+
+```bash
+curl -sS --max-time 10 http://127.0.0.1:7777/admin/userPerms
+curl -fsS --max-time 10 http://127.0.0.1:8888/site/info
+curl -fsS --max-time 10 'http://127.0.0.1:8888/article/search?keyword=Java&pageNum=1&pageSize=5'
+```
+
+### 8.4 逐个切换前端
+
+先设 `app=admin`，验证管理后台后以 `app=web` 重复。当前构建的 assets 是单层目录，均使用带哈希的文件名。旧资源保留到缓存过期和回退期结束。若同名资源内容不同，或以后构建新增子目录，先核查差异。以下操作显式指定权限，避免前面设置的 umask 影响 Nginx 读取。
+
+```bash
+app=admin
+(
+set -euo pipefail
+case "$app" in admin|web) ;; *) exit 1 ;; esac
+src="$RELEASE_DIR/$app"
+dst="/srv/example/sites/$app"
+cmp "$dst/index.html" "$BACKUP_DIR/frontend/$app/index.html"
+install -d -o www-data -g www-data -m 755 "$dst/assets"
+for f in "$src"/assets/*; do
+    test -f "$f"
+    target="$dst/assets/$(basename "$f")"
+    if test -e "$target"; then
+        cmp "$f" "$target"
+    else
+        install -o www-data -g www-data -m 644 "$f" "$target"
+    fi
+done
+for name in favicon.ico robots.txt index.html; do
+    if [ "$app" = admin ] && [ "$name" = robots.txt ]; then continue; fi
+    install -o www-data -g www-data -m 644 "$src/$name" "$dst/$name.new"
+    cmp "$src/$name" "$dst/$name.new"
+    mv -fT "$dst/$name.new" "$dst/$name"
+done
+cd /srv/example/sites
+grep "  $app/" "$RELEASE_DIR/checksums.sha256" | sha256sum -c - --quiet
+echo "$app 文件校验通过"
+)
+```
+
+仅替换静态文件不用重启 Nginx。逐站比较公网 HTML 的入口脚本和样式文件名与候选包是否相同。若不一致先排查浏览器、代理或 CDN 缓存。无痕窗口验证登录、刷新、文章详情、图片、站点设置和搜索。生产验收不要批量替换图片或删除真实数据。
+
+```bash
+curl -fsS --max-time 15 https://admin.example.com/ | grep -E 'script|stylesheet'
+curl -fsS --max-time 15 https://blog.example.com/ | grep -E 'script|stylesheet'
+curl -fsS --max-time 15 https://blog.example.com/api/site/info
+curl -fsS --max-time 15 https://blog.example.com/robots.txt
+curl -fsS --max-time 15 https://blog.example.com/sitemap.xml | sed -n '1,12p'
+systemctl is-active blog-admin blog-web nginx
+free -m
+```
 
 <a id="rollback"></a>
-### 8.4 回滚与版本记录
+### 8.5 回退、归档和清理
 
-| 异常 | 优先动作 |
-|---|---|
-| 静态资源 404、白屏 | 恢复对应版本完整静态目录，核对 index.html 与资源版本，检查缓存 |
-| 接口报错、启动失败 | 保存错误日志，停受影响服务，恢复上版 JAR 和配套配置，按原方式启动并复查 |
-| 数据迁移出错 | 暂停写入，保存当前状态，确认已生效的语句。能兼容则先回退程序，不能兼容则按演练方案修复或恢复，核对备份后新增的数据，避免直接覆盖 |
-| 前后端协议不兼容 | 前端、后端按同一套已验证版本一起回退，再做域名和接口检查 |
+**回退前先确认备份日期**。重新登录后要给 BACKUP_DIR 赋值为出问题那次切换之前的目录。前端若旧资源仍在，可先从 `$BACKUP_DIR/frontend/对应应用/` 恢复入口、图标和 robots.txt。旧资源已清理时，先恢复对应 assets。可复用 8.4 的分段复制方法，把来源改为备份，略过旧入口一致性检查并改用备份文件比对。不要把 backup 子目录复制到网站根目录。
 
-上线成功后，在**笔记本工程根目录**记录准确的发布提交。下面的版本号仅作示例，替换成实际值。若 main 无法快进，不要强推或重置。仅发布某个前端时单独记录该组件的提交，不把整套工程标记为已发布。
+若仅一个后端异常且旧程序与数据库兼容，先保留错误摘要，再按实际服务名单独恢复。若服务配置也改过，先恢复匹配的配置并重新加载 systemd，再启动服务。
+
+```bash
+svc=blog-admin
+(
+set -eu
+case "$svc" in blog-admin|blog-web) ;; *) exit 1 ;; esac
+cd /srv/example/app
+test -s "$BACKUP_DIR/backend/$svc.jar"
+cp -a "$BACKUP_DIR/backend/$svc.jar" "$svc.jar.rollback"
+cmp "$BACKUP_DIR/backend/$svc.jar" "$svc.jar.rollback"
+systemctl stop "$svc"
+mv -fT "$svc.jar.rollback" "$svc.jar"
+systemctl start "$svc"
+)
+```
+
+按 8.3、8.4 重验。接口不兼容时前后端成套回退。数据库迁移异常时暂停写入，核对已执行语句及备份后新增的数据，不能直接用旧库覆盖线上。
+
+**本地 Git 归档**。在笔记本工程根目录用实际验收的提交号。只有整套已上线、工作区干净且 main 可以快进才继续。每条执行后核对结果。标签已存在时先检查历史，不覆盖或移动旧标签。
 
 ```powershell
-$released = Read-Host '输入已上线候选的完整 Git 提交号'
+$released = Read-Host '已验收的完整提交号'
+$tag = Read-Host '新版本标签，例如 v1.0.1'
+git status -sb
 git show -s --oneline $released
 git switch main
 git merge --ff-only $released
-git tag -a v1.0.0 $released -m 'XBlog v1.0.0'
+git tag -a $tag $released -m "XBlog $tag"
 git switch dev
+git log -3 --decorate --oneline
 ```
 
-每次在工程外的发布记录里留一行，后续从实际在线版本排查。只维护本地 Git，不自动推送。
+**清理顺序**。备份只放在非公开目录。先比对站点根目录下的旧 backup 与本次备份，确认没有独立用途后移到受限目录。旧静态文件需考虑浏览器打开的旧页面和动态加载的组件。保留当前与上一版完整文件，观察访问日志，确认超出缓存期和回退期后再处理。仅凭文件日期不能判定可删。下面只列出当前清单外的文件，不能把结果直接交给删除命令。
 
-| 日期 | 版本 / 提交 | 变更组件 | 数据库版本与备份位置 | 上一版位置 | 验证结果 / 是否回退 |
-|---|---|---|---|---|---|
-| 待填 | 完整提交号 | web / admin / JAR | 迁移编号、路径 | 目录或标签 | 结果与时间 |
+```bash
+(
+set -eo pipefail
+export LC_ALL=C
+cd /srv/example/sites
+comm -23 <(find admin/assets web/assets -type f | sort) \
+         <(cut -c 67- "$RELEASE_DIR/checksums.sha256" | sort)
+)
+```
+
 
 <a id="cleanup"></a>
 ## 9. 排障和清理
 
-**这次日志**里 Maven 已显示 BUILD SUCCESS，Vite 也已构建完成。大文件提示是构建警告。阻断测试的是 `open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`。当时 CLI 找不到本机 Linux 引擎的管道，随后的容器清理也无法连接。仅凭这段日志无法区分 Desktop 未启动、启动未完成或引擎异常。
+**Docker 引擎连接故障**。如果日志出现 `open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified`，说明 CLI 找不到本机 Linux 引擎管道，先检查 Desktop 是否已启动。
 
-1. 打开 Docker Desktop，确认在 Linux 容器模式。重跑 1.1 的两条 Docker 检查，有服务端版本再继续。仍失败时检查 `docker context ls` 和 Desktop 状态，先别删镜像、重装 JDK 或清库。
-2. 假设旧任务名称为 `xblog-test-example`。先关闭旧工具，确认没有该任务在运行。以下检查只读。
-
-```powershell
-$old = 'xblog-test-example'
-docker --context desktop-linux ps -a --filter "label=com.docker.compose.project=$old"
-docker --context desktop-linux volume ls --filter "label=com.docker.compose.project=$old"
-docker --context desktop-linux network ls --filter "label=com.docker.compose.project=$old"
-$folder = Join-Path $env:TEMP $old
-Get-Content -LiteralPath (Join-Path $folder 'xblog.owner') -Encoding UTF8
-```
-
-3. 若三项都为空，跳过容器操作。若存在资源，只在核对标签与任务名完全一致、确属这次临时任务后，在工程根目录使用已准备好的本机变量文件执行 `docker --context desktop-linux compose -p xblog-test-example --env-file .env.dev.local -f docker/compose.yaml --profile full --profile tools down --volumes`。复查三项均为空。
-4. 若临时目录仍在，确认 `xblog.owner` 指向 `C:\projects\XBlog`，再用资源管理器仅删除 `%TEMP%\xblog-test-example`。目录不存在就跳过。不要通配删除临时目录或清空整个 Docker。
+打开 Docker Desktop，确认在 Linux 容器模式。重跑 1.1 的两条 Docker 检查，有服务端版本再继续。仍失败时检查 `docker context ls` 和 Desktop 状态，先别删镜像、重装 JDK 或清库。
 
 | 其他现象 | 先检查 |
 |---|---|
