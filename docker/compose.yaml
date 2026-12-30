@@ -7,7 +7,7 @@ services:
       MYSQL_PASSWORD: ${XB_DB_PASSWORD:?}
       MYSQL_ROOT_PASSWORD: ${XB_MYSQL_ROOT:?}
       TZ: Asia/Shanghai
-    ports: ["127.0.0.1:${XB_MYSQL_PORT}:3306"]
+    ports: ["127.0.0.1:${XB_MYSQL_PORT:-13306}:3306"]
     volumes: [mysql-data:/var/lib/mysql]
     healthcheck:
       test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -u$$MYSQL_USER xblog_db -e 'SELECT 1'"]
@@ -19,7 +19,7 @@ services:
     environment:
       REDIS_PASSWORD: ${XB_REDIS_PASSWORD:?}
     command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
-    ports: ["127.0.0.1:${XB_REDIS_PORT}:6379"]
+    ports: ["127.0.0.1:${XB_REDIS_PORT:-16379}:6379"]
     volumes: [redis-data:/data]
     healthcheck:
       test: ["CMD-SHELL", "REDISCLI_AUTH=$$REDIS_PASSWORD redis-cli ping | grep PONG"]
@@ -32,7 +32,7 @@ services:
       MINIO_ROOT_PASSWORD: ${XB_STORAGE_PASSWORD:?}
       MINIO_BROWSER: "off"
     command: server /data
-    ports: ["127.0.0.1:${XB_STORAGE_PORT}:9000"]
+    ports: ["127.0.0.1:${XB_STORAGE_PORT:-19000}:9000"]
     volumes: [storage-data:/data]
     healthcheck:
       test: ["CMD-SHELL", "MC_HOST_probe=http://xbloglocal:$$MINIO_ROOT_PASSWORD@127.0.0.1:9000 mc ready probe"]
@@ -46,7 +46,7 @@ services:
       xpack.security.enabled: "false"
       ingest.geoip.downloader.enabled: "false"
       ES_JAVA_OPTS: -Xms512m -Xmx512m
-    ports: ["127.0.0.1:${XB_ES_PORT}:9200"]
+    ports: ["127.0.0.1:${XB_ES_PORT:-19200}:9200"]
     volumes: [search-data:/usr/share/elasticsearch/data]
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s'"]
@@ -59,11 +59,10 @@ services:
       FLYWAY_URL: jdbc:mysql://mysql:3306/xblog_db?allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=Asia/Shanghai
       FLYWAY_USER: xblog_local
       FLYWAY_PASSWORD: ${XB_DB_PASSWORD:?}
-      FLYWAY_LOCATIONS: filesystem:/baseline,filesystem:/migrations
+      FLYWAY_LOCATIONS: filesystem:/migrations
       FLYWAY_CLEAN_DISABLED: "true"
       FLYWAY_VALIDATE_MIGRATION_NAMING: "true"
     volumes:
-      - ../init_db.sql:/baseline/V001__initial_schema.sql:ro
       - ../database/migration:/migrations:ro
 volumes:
   mysql-data:

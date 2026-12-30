@@ -1,5 +1,3 @@
-XBlog*.bat text eol=crlf
-*.ps1 text eol=crlf
 *.py text eol=lf
 database/**/*.sql text eol=lf
 */src/auto-imports.d.ts text eol=lf

@@ -1,4 +1,4 @@
--- 仅供本机专用空库。启动器在管理员初始化完成后检查空表并执行。
+-- 仅供本机专用空库。请在管理员初始化完成后检查空表，设置 @sample_url 再执行。
 SET NAMES utf8mb4;
 START TRANSACTION;
 UPDATE site_config SET site_name = 'XBlog 本地开发', image_domain = 'images.example.test' WHERE id = 1;
