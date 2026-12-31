@@ -89,7 +89,8 @@ public class SiteConfigServiceImpl implements SiteConfigService {
         SiteConfig config = siteConfigMapper.selectById(1L);
         String previous = config != null && StringUtils.hasText(config.getImageDomain())
                 ? config.getImageDomain() : r2Config.getDomain();
-        ImageDomains domains = new ImageDomains(ImageDomains.host(previous), newHost);
+        ImageDomains domains = new ImageDomains(ImageDomains.host(previous), newHost,
+                r2Config.getLegacyDomains(), r2Config.getLegacyAvatarUrl());
         int changed = migrateImages(domains, "blog_article", "thumbnail", "content")
                 + migrateImages(domains, "sys_user", "avatar", null)
                 + migrateImages(domains, "site_config", "site_logo", "site_favicon")

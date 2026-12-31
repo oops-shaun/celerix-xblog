@@ -195,6 +195,8 @@ oss:
 
   # 自定义访问域名
   domain: ${OSS_DOMAIN:https://oss.example.com/}
+  legacy-domains: ${OSS_LEGACY_DOMAINS:}
+  legacy-avatar-url: ${OSS_LEGACY_AVATAR_URL:}
 
   # Cloudflare R2 Endpoint
   endpoint: ${OSS_ENDPOINT}

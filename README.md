@@ -6,7 +6,7 @@
 
 用 Markdown 写作，用分类和标签整理技术笔记，让读者通过中文全文搜索、文章目录和时间归档找到内容。
 
-[下载 v1.0.0 源码](https://github.com/oops-shaun/celerix-xblog/archive/refs/tags/v1.0.0.zip) · [部署指南](#deploy) · [开发手册](docs/maintenance.md)
+[下载当前源码](https://github.com/oops-shaun/celerix-xblog/archive/refs/heads/main.zip) · [下载 v1.0.0 源码](https://github.com/oops-shaun/celerix-xblog/archive/refs/tags/v1.0.0.zip) · [部署指南](#deploy) · [开发手册](docs/maintenance.md)
 
 </div>
 
@@ -41,8 +41,8 @@ XBlog 将读者使用的博客和作者使用的管理后台分开。两端各�
 
 | 获取方式 | 适用场景 |
 | --- | --- |
-| [v1.0.0 源码 ZIP](https://github.com/oops-shaun/celerix-xblog/archive/refs/tags/v1.0.0.zip) | 复现首个正式发布版本 |
-| [main 分支 ZIP](https://github.com/oops-shaun/celerix-xblog/archive/refs/heads/main.zip) | 下载稳定分支及更新后的文档 |
+| [v1.0.0 源码 ZIP](https://github.com/oops-shaun/celerix-xblog/archive/refs/tags/v1.0.0.zip) | 首个正式版的脱敏源码，使用示例域名 |
+| [main 分支 ZIP](https://github.com/oops-shaun/celerix-xblog/archive/refs/heads/main.zip) | 推荐，含可配置域名及最新文档 |
 | [dev 分支](https://github.com/oops-shaun/celerix-xblog/tree/dev) | 查看开发中的变更 |
 
 也可以使用 Git 克隆仓库，保留版本历史。
@@ -125,7 +125,7 @@ flowchart LR
 - **后端** · 两个服务均启用 `prod`，通过运行环境注入连接参数和密钥。首次安装先在交互式终端完成管理端初始化，再交给 systemd 托管。
 - **静态站点** · 将两个 `dist` 的内容分别放入独立站点目录。Vue Router 使用 History 路由，页面刷新时需回退到该站点的 `index.html`。
 - **反向代理** · 博客的 `/api/` 转到 `8888`，后台的 `/prod-api/` 转到 `7777`，均去掉对应前缀。`/sitemap.xml` 原路径转发到 `8888`。两个站点启用 HTTPS，以便浏览器发送登录 Cookie。
-- **自有域名** · 部署到自己的站点时，更新 `xblog.site-url`、[robots.txt](前台前端/public/robots.txt) 中的 Sitemap 地址和站点图片域名，构建后核对生成的链接。
+- **自有域名** · 在构建前台和运行读者端服务时设置相同的 `XB_SITE_URL`，例如 `https://blog.example.com`。构建后检查 `dist/robots.txt` 与线上 `/sitemap.xml`。详见[域名配置](docs/maintenance.md#domains)。
 
 <details>
 <summary>生产环境变量与配置文件</summary>
@@ -137,6 +137,9 @@ flowchart LR
 | 登录凭据签名 | `JWT_SECRET`，使用独立生成的至少 64 字节随机密钥 |
 | 搜索服务 | `ES_USERNAME`、`ES_PASSWORD` |
 | 对象存储 | `OSS_ENDPOINT`、`OSS_BUCKET`、`OSS_ACCESS_KEY`、`OSS_SECRET_KEY` |
+| 图片访问 | 两个后端的 `OSS_DOMAIN`，如 `images.example.com`。数据库已设置的图片域名优先 |
+| 博客地址 | `XB_SITE_URL`，包含协议，不带路径和末尾斜杠 |
+| 站点统计 | `XB_LAUNCH_DATE`，例如 `2026-01-01` |
 
 默认连接本机的 MySQL、Redis 和 Elasticsearch。分机部署时请核对[读者端配置](后端工程/blog-web/src/main/resources/application.yaml)与[管理端配置](后端工程/blog-admin/src/main/resources/application.yaml)中的地址。根目录的 [环境变量示例](.env.example) 只用于本地开发和验收。请勿提交实际密钥。
 

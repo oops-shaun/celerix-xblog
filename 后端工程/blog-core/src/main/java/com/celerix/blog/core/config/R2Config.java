@@ -10,6 +10,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 
 import java.net.URI;
+import java.util.List;
 
 @Data
 @Configuration
@@ -21,6 +22,8 @@ public class R2Config {
     private String bucket;
     private String endpoint;
     private String domain;
+    private List<String> legacyDomains = List.of();
+    private String legacyAvatarUrl;
     private boolean localStorage;
 
     @Bean

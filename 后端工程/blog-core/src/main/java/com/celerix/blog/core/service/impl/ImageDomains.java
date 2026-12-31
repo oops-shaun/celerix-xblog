@@ -3,6 +3,7 @@ package com.celerix.blog.core.service.impl;
 import com.celerix.blog.core.enums.AppHttpCodeEnum;
 import com.celerix.blog.core.exception.SystemException;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -18,11 +19,16 @@ final class ImageDomains {
 
     private final Pattern origin;
     private final String replacement;
+    private final String legacyAvatarUrl;
 
-    ImageDomains(String previous, String next) {
-        origin = Pattern.compile("(?i)^https?://(?:" + Pattern.quote(previous)
-                + "|oss\\.example\\.(?:com|org|net))/");
+    ImageDomains(String previous, String next, List<String> legacyDomains, String legacyAvatarUrl) {
+        StringBuilder hosts = new StringBuilder(Pattern.quote(previous));
+        for (String domain : legacyDomains) {
+            if (!domain.isBlank()) hosts.append("|").append(Pattern.quote(host(domain)));
+        }
+        origin = Pattern.compile("(?i)^https?://(?:" + hosts + ")/");
         replacement = "https://" + next + "/";
+        this.legacyAvatarUrl = legacyAvatarUrl;
     }
 
     static String host(String input) {
@@ -36,7 +42,7 @@ final class ImageDomains {
 
     String url(String value) {
         if (value == null) return null;
-        if ("http://www.example.org/avatar/default-avatar.jpg".equals(value)) {
+        if (!value.isBlank() && value.equals(legacyAvatarUrl)) {
             return replacement + "avatar/default-avatar.png";
         }
         return origin.matcher(value).replaceFirst(replacement);

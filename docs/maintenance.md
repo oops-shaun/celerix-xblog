@@ -87,6 +87,8 @@ git check-ignore $cfg
 
 最后应显示当前文件名。只保存到本机，别提交或截图。`XB_USER_PASSWORD` 是你在第 3 节手工设置初始管理员密码时要用的值，应用不会自动读它来重置密码。
 
+**已有本地库升级提示**。公开版 V001 把新站的图片域名初始值改为 NULL，表结构没有变化。旧版 Flyway 已登记过 V001 的库会出现校验和不一致。若有需要保留的数据，先备份，核对迁移记录与库结构，确认只有这项差异后再单独处理校验和。不要在现有库重跑 V001，也不要直接执行 repair。无需保留数据时可另建独立开发卷。详见 [Flyway 校验说明](https://documentation.red-gate.com/flyway/reference/commands/validate)。
+
 ### 2.2 启动并迁移
 
 ```powershell
@@ -288,6 +290,24 @@ docker --context desktop-linux volume ls --filter label=com.docker.compose.proje
 
 选定 dev 上的提交，工作区应干净。main 跟踪最近一次完整发布。记录真实运行版本时同时保存提交号和发布清单摘要，回退也要单独记下。正式上线成功后再打本地标签。
 
+<a id="domains"></a>
+### 发布前配置域名
+
+以下配置适用于当前分支。示例值仅供演示，真实值保存在仓库外。使用旧版标签时，前台的 robots.txt 仍需在构建前手动配置。
+
+| 配置 | 在哪里设置 | 用途 |
+|---|---|---|
+| `XB_SITE_URL` | 构建前台的 PowerShell 和运行 blog-web 的环境 | 两处保持一致，例如 `https://blog.example.com`。不带路径或末尾斜杠。分别用于生成 robots.txt 和 sitemap.xml |
+| `XB_GOOGLE_SITE_VERIFICATION` | 构建前台的 PowerShell，可选 | 填写 Google 提供的公开验证字符串，未设置时不输出验证标签 |
+| `OSS_DOMAIN` | 两个后端 | 图片访问域名，例如 `images.example.com`。新库未设置图片域名时使用它，已有库优先采用站点设置中的值 |
+| `XB_LAUNCH_DATE` | 两个后端 | 站点统计起始日期，例如 `2026-01-01` |
+| `OSS_LEGACY_DOMAINS` | 管理端，可选 | 参与全站替换的其他旧图片域名，英文逗号分隔，例如 `old.example.org,cdn.example.org`。仅填写自己控制的历史来源 |
+| `OSS_LEGACY_AVATAR_URL` | 管理端，可选 | 旧默认头像完整地址。全站替换时仅将完全相同的地址迁移到新域名下的 `avatar/default-avatar.png` |
+
+切换地址前先备份，确认目标存储桶和图片已就绪。修改环境变量不会重写已有记录。只有超级管理员在后台执行全站图片替换时才会迁移旧链接。前台构建只传公开值，不传后端密钥。
+
+### 构建和验收
+
 在根目录执行 1.2 后构建。先暂停占用 JAR 或 node_modules 的进程。逐条确认退出码为 0，后端看测试汇总和 BUILD SUCCESS，前端看类型检查和构建结果。不要跳过失败的测试。
 
 ```powershell
@@ -295,7 +315,9 @@ git status --porcelain
 git rev-parse HEAD
 & $mvn -f 后端工程/pom.xml clean verify
 npm.cmd --prefix 前台前端 ci
+$env:XB_SITE_URL = Read-Host '输入本次发布的博客地址，例如 https://blog.example.com'
 npm.cmd --prefix 前台前端 run build
+Get-Content -LiteralPath "前台前端/dist/robots.txt"
 npm.cmd --prefix 后台前端 ci
 npm.cmd --prefix 后台前端 run build
 git status --porcelain
